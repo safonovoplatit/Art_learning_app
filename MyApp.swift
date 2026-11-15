@@ -63,7 +63,9 @@ struct MyApp: App {
     private func start() {
         do {
             let config = ModelConfiguration(isStoredInMemoryOnly: Self.isUITest || Self.isLiveGalleryTest)
-            let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self, configurations: config)
+            let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self, StoredFavoriteFolder.self,
+                                               StoredFavoriteFolderArtwork.self,
+                                               configurations: config)
             var source = Self.isLiveGalleryTest ? .cleveland : selectedMuseum
             var provider: any MuseumAPIProvider
             switch source {

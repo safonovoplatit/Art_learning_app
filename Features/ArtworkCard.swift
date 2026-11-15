@@ -94,7 +94,11 @@ struct ArtworkCard: View {
                 Text(artwork.author).font(.title3).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 7) {
-                Text(artwork.localizedDate ?? String(localized: "Дата неизвестна"))
+                if let date = artwork.displayDate, !date.isEmpty {
+                    Text(verbatim: date)
+                } else {
+                    Text("Дата неизвестна")
+                }
                 Text(location)
             }
             .font(.subheadline)

@@ -42,10 +42,10 @@ struct Artwork: Identifiable, Codable, Hashable, Sendable {
         return Self.artistNames[originalArtist] ?? originalArtist
     }
 
-    var localizedDate: String? {
+    var displayDate: String? {
         creationDate?.replacingOccurrences(
-            of: #"(?i)(?<![\w.])(?:ca?|approx)\.\s*(?=\d)"#,
-            with: String(localized: "ок.") + "\u{00A0}",
+            of: #"(?i)^\s*(?:c|ca|circa|approx|approximately)\.?\s*"#,
+            with: "",
             options: .regularExpression
         )
     }
@@ -101,8 +101,22 @@ protocol MuseumAPIProvider: Sendable {
 struct GallerySnapshot: Sendable {
     var artworks: [Artwork]
     var favorites: [Artwork]
+    var favoriteFolders: [FavoriteFolder]
     var currentID: String?
     var nextPage: Int?
+}
+
+struct FavoriteFolder: Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let emoji: String
+    var artworkIDs: Set<String>
+
+    static func == (lhs: FavoriteFolder, rhs: FavoriteFolder) -> Bool { lhs.id == rhs.id }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
 }
 
 @MainActor
@@ -111,5 +125,8 @@ protocol ArtworkRepository {
     func load(page: Int, knownIDs: Set<String>) async throws -> ArtworkPage
     func savePosition(_ id: String) throws
     func setFavorite(_ artwork: Artwork, saved: Bool) throws
+    func createFavoriteFolder(name: String, emoji: String) throws -> FavoriteFolder
+    func addFavorite(_ artwork: Artwork, to folder: FavoriteFolder) throws
+    func removeFavorite(_ artwork: Artwork, from folder: FavoriteFolder) throws
     func saveTranslation(_ translation: ArtworkTranslation, for id: String) throws
 }

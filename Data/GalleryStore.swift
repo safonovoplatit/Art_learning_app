@@ -26,6 +26,34 @@ final class StoredGallery {
     init() {}
 }
 
+@Model
+final class StoredFavoriteFolder {
+    @Attribute(.unique) var id: String
+    var name: String
+    var emoji: String
+    var createdAt: Date
+
+    init(id: String = UUID().uuidString, name: String, emoji: String, createdAt: Date = .now) {
+        self.id = id
+        self.name = name
+        self.emoji = emoji
+        self.createdAt = createdAt
+    }
+}
+
+@Model
+final class StoredFavoriteFolderArtwork {
+    @Attribute(.unique) var id: String
+    var folderID: String
+    var artworkID: String
+
+    init(folderID: String, artworkID: String) {
+        self.id = "\(folderID)|\(artworkID)"
+        self.folderID = folderID
+        self.artworkID = artworkID
+    }
+}
+
 @MainActor
 final class GalleryStore: ArtworkRepository {
     private let context: ModelContext
@@ -53,6 +81,24 @@ final class GalleryStore: ArtworkRepository {
             }
         }
         let available = decoded.filter { !$0.1.hasExpired }
+        let folderRows = try context.fetch(FetchDescriptor<StoredFavoriteFolder>(
+            sortBy: [SortDescriptor(\StoredFavoriteFolder.createdAt)]
+        ))
+        let favoriteIDs = Set(available.filter { $0.0.savedAt != nil }.map { $0.1.id })
+        let membershipRows = try context.fetch(FetchDescriptor<StoredFavoriteFolderArtwork>())
+        let staleMemberships = membershipRows.filter { !favoriteIDs.contains($0.artworkID) }
+        if !staleMemberships.isEmpty {
+            try transaction {
+                for membership in staleMemberships { context.delete(membership) }
+            }
+        }
+        let memberships = membershipRows.filter { favoriteIDs.contains($0.artworkID) }
+        let artworkIDsByFolder = Dictionary(grouping: memberships, by: \.folderID)
+            .mapValues { Set($0.map(\.artworkID)) }
+        let folders = folderRows.map {
+            FavoriteFolder(id: $0.id, name: $0.name, emoji: $0.emoji,
+                           artworkIDs: artworkIDsByFolder[$0.id, default: []])
+        }
         let gallery = available.filter { $0.0.order != nil && $0.1.source == source }
             .sorted { ($0.0.order ?? 0) < ($1.0.order ?? 0) }.map { $0.1 }
         let restartCleveland = source == .cleveland && state?.nextPage == nil
@@ -61,6 +107,7 @@ final class GalleryStore: ArtworkRepository {
             artworks: gallery,
             favorites: available.filter { $0.0.savedAt != nil }
                 .sorted { ($0.0.savedAt ?? .distantPast) > ($1.0.savedAt ?? .distantPast) }.map { $0.1 },
+            favoriteFolders: folders,
             currentID: state?.currentID, nextPage: state == nil || restartCleveland || (source == .harvard && !available.contains { $0.1.source == .harvard && $0.0.order != nil }) ? 1 : state?.nextPage
         )
     }
@@ -76,6 +123,7 @@ final class GalleryStore: ArtworkRepository {
         try transaction {
             for id in result.restrictedIDs {
                 if let row = byID[id] { context.delete(row) }
+                try deleteFolderMemberships(for: id)
             }
             for var artwork in result.artworks where !result.restrictedIDs.contains(artwork.id) {
                 let existing = byID[artwork.id]
@@ -110,11 +158,40 @@ final class GalleryStore: ArtworkRepository {
         try transaction {
             if let row = try row(artwork.id) {
                 row.savedAt = saved ? .now : nil
+                if !saved { try deleteFolderMemberships(for: artwork.id) }
             } else if saved {
                 let row = StoredArtwork(id: artwork.id, payload: try encoder.encode(artwork))
                 row.savedAt = .now
                 context.insert(row)
             }
+        }
+    }
+
+    func createFavoriteFolder(name: String, emoji: String) throws -> FavoriteFolder {
+        let folder = StoredFavoriteFolder(name: name, emoji: emoji)
+        try transaction {
+            context.insert(folder)
+        }
+        return FavoriteFolder(id: folder.id, name: folder.name, emoji: folder.emoji, artworkIDs: [])
+    }
+
+    func addFavorite(_ artwork: Artwork, to folder: FavoriteFolder) throws {
+        guard try row(artwork.id)?.savedAt != nil else { return }
+        let membershipID = "\(folder.id)|\(artwork.id)"
+        let descriptor = FetchDescriptor<StoredFavoriteFolderArtwork>(predicate: #Predicate { $0.id == membershipID })
+        guard try context.fetch(descriptor).isEmpty else { return }
+        let membership = StoredFavoriteFolderArtwork(folderID: folder.id, artworkID: artwork.id)
+        try transaction {
+            context.insert(membership)
+        }
+    }
+
+    func removeFavorite(_ artwork: Artwork, from folder: FavoriteFolder) throws {
+        let membershipID = "\(folder.id)|\(artwork.id)"
+        let descriptor = FetchDescriptor<StoredFavoriteFolderArtwork>(predicate: #Predicate { $0.id == membershipID })
+        guard let membership = try context.fetch(descriptor).first else { return }
+        try transaction {
+            context.delete(membership)
         }
     }
 
@@ -136,6 +213,13 @@ final class GalleryStore: ArtworkRepository {
         var descriptor = FetchDescriptor<StoredArtwork>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         return try context.fetch(descriptor).first
+    }
+
+    private func deleteFolderMemberships(for artworkID: String) throws {
+        let memberships = try context.fetch(FetchDescriptor<StoredFavoriteFolderArtwork>(
+            predicate: #Predicate { $0.artworkID == artworkID }
+        ))
+        for membership in memberships { context.delete(membership) }
     }
 
     private var stateKey: String { "gallery.\(source.rawValue)" }

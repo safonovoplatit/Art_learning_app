@@ -11,6 +11,7 @@ final class GalleryModel {
     let images: ImagePipeline
     var artworks: [Artwork] = []
     var favorites: [Artwork] = []
+    var favoriteFolders: [FavoriteFolder] = []
     private(set) var index = 0
     private(set) var nextPage: Int? = 1
     private(set) var loading = false
@@ -35,6 +36,7 @@ final class GalleryModel {
             let snapshot = try repository.restore()
             artworks = shuffleArtworks ? snapshot.artworks.shuffled() : snapshot.artworks
             favorites = snapshot.favorites
+            favoriteFolders = snapshot.favoriteFolders
             index = shuffleArtworks ? 0 : (artworks.firstIndex { $0.id == snapshot.currentID } ?? 0)
             nextPage = snapshot.nextPage
             failure = nil
@@ -66,6 +68,7 @@ final class GalleryModel {
                 let selected = current?.id
                 artworks.removeAll { loaded.restrictedIDs.contains($0.id) }
                 favorites.removeAll { loaded.restrictedIDs.contains($0.id) }
+                for artworkID in loaded.restrictedIDs { removeArtworkFromFolders(artworkID) }
                 artworks.append(contentsOf: shuffleArtworks ? loaded.artworks.shuffled() : loaded.artworks)
                 nextPage = loaded.nextPage
                 index = artworks.firstIndex { $0.id == selected } ?? min(index, max(0, artworks.count - 1))
@@ -113,9 +116,56 @@ final class GalleryModel {
         do {
             try repository.setFavorite(artwork, saved: saved)
             if saved { favorites.insert(artwork, at: 0) }
-            else { favorites.removeAll { $0.id == artwork.id } }
+            else {
+                favorites.removeAll { $0.id == artwork.id }
+                removeArtworkFromFolders(artwork.id)
+            }
         } catch {
             storageAlert = true
+        }
+    }
+
+    func createFavoriteFolder(name: String, emoji: String) {
+        do {
+            let folder = try repository.createFavoriteFolder(name: name, emoji: emoji)
+            favoriteFolders.append(folder)
+        } catch {
+            storageAlert = true
+        }
+    }
+
+    func addFavorite(_ artwork: Artwork, to folder: FavoriteFolder) {
+        guard !folder.artworkIDs.contains(artwork.id) else { return }
+        do {
+            try repository.addFavorite(artwork, to: folder)
+            update(folder) { $0.artworkIDs.insert(artwork.id) }
+        } catch {
+            storageAlert = true
+        }
+    }
+
+    func removeFavorite(_ artwork: Artwork, from folder: FavoriteFolder) {
+        do {
+            try repository.removeFavorite(artwork, from: folder)
+            update(folder) { $0.artworkIDs.remove(artwork.id) }
+        } catch {
+            storageAlert = true
+        }
+    }
+
+    func artworks(in folder: FavoriteFolder) -> [Artwork] {
+        guard let currentFolder = favoriteFolders.first(where: { $0.id == folder.id }) else { return [] }
+        return favorites.filter { currentFolder.artworkIDs.contains($0.id) }
+    }
+
+    private func update(_ folder: FavoriteFolder, change: (inout FavoriteFolder) -> Void) {
+        guard let index = favoriteFolders.firstIndex(where: { $0.id == folder.id }) else { return }
+        change(&favoriteFolders[index])
+    }
+
+    private func removeArtworkFromFolders(_ artworkID: String) {
+        for index in favoriteFolders.indices {
+            favoriteFolders[index].artworkIDs.remove(artworkID)
         }
     }
 

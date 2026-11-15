@@ -74,8 +74,9 @@ final class GalleryTests: XCTestCase {
     func testStorageRestoresPositionFavoritesAndTranslationAcrossContexts() async throws {
         let page = try ClevelandAPI.decode(Self.museumResponse, page: 1, limit: 20)
         let work = try XCTUnwrap(page.artworks.first)
-        XCTAssertEqual(work.localizedDate, "ок.\u{00A0}1880")
-        let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self,
+        XCTAssertEqual(work.displayDate, "1880")
+        let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self, StoredFavoriteFolder.self,
+                                           StoredFavoriteFolderArtwork.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let provider = StubProvider(result: .success(page))
         let store = GalleryStore(container: container, provider: provider)
@@ -88,6 +89,8 @@ final class GalleryTests: XCTestCase {
                                              sourceLanguage: "en", targetLanguage: "ru",
                                              version: ArtworkTranslation.currentVersion)
         try store.saveTranslation(translation, for: work.id)
+        let folder = try store.createFavoriteFolder(name: "Пейзажи", emoji: "🌄")
+        try store.addFavorite(work, to: folder)
         let reopened = GalleryStore(container: container, provider: provider)
         let duplicate = try await reopened.load(page: 2, knownIDs: [work.id])
         XCTAssertTrue(duplicate.artworks.isEmpty)
@@ -95,13 +98,17 @@ final class GalleryTests: XCTestCase {
         XCTAssertEqual(snapshot.currentID, work.id)
         XCTAssertEqual(snapshot.favorites.map(\.id), [work.id])
         XCTAssertEqual(snapshot.artworks.first?.translation, translation)
+        XCTAssertEqual(snapshot.artworks.first?.displayDate, "1880")
+        XCTAssertEqual(try XCTUnwrap(snapshot.favoriteFolders.first).artworkIDs, Set([work.id]))
         try reopened.setFavorite(work, saved: false)
         XCTAssertTrue(try reopened.restore().favorites.isEmpty)
+        XCTAssertTrue(try XCTUnwrap(reopened.restore().favoriteFolders.first).artworkIDs.isEmpty)
     }
 
     func testLegacyChicagoFavoriteIsHidden() throws {
         let work = try XCTUnwrap(ClevelandAPI.decode(Self.museumResponse, page: 1, limit: 20).artworks.first)
-        let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self,
+        let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self, StoredFavoriteFolder.self,
+                                           StoredFavoriteFolderArtwork.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let context = container.mainContext
         let payload = try JSONEncoder().encode(work)
@@ -118,7 +125,8 @@ final class GalleryTests: XCTestCase {
     }
 
     func testOfflineErrorRetainsRetryablePage() async throws {
-        let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self,
+        let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self, StoredFavoriteFolder.self,
+                                           StoredFavoriteFolderArtwork.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let repository = GalleryStore(container: container, provider: StubProvider(result: .failure(URLError(.notConnectedToInternet))))
         let model = GalleryModel(repository: repository, images: ImagePipeline())
