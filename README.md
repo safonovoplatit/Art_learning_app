@@ -35,8 +35,6 @@ Tests and Acceptance
 Run Product → Test on an iPhone simulator. Unit tests cover decoding, HTML conversion, filtering, gesture thresholds, deduplication, position restoration, and translation caching. UI tests use local fixtures with stubbed museum API and image loading.
 
 Use a physical iPhone to verify Apple Translation packs and translation quality. Measure FPS, cold start, memory, and leaks in Instruments, including a 100-card navigation run.
-Install a Prebuilt App
-On an Apple Silicon Mac, unzip Artifacts/ArtGallery-Simulator-arm64.zip, boot an iPhone simulator, and run these commands from the extracted directory:
 
 ## Музейные коллекции
 
@@ -69,6 +67,14 @@ SwiftData хранит оригиналы карточек, переводы, п
 
 Галерея использует горизонтальный ScrollView и LazyHStack с системной фиксацией по одной карточке. Позиция привязана к ID произведения и сохраняется после остановки прокрутки. Стрелки и действия VoiceOver дублируют навигацию.
 
+## Обучение
+
+«Обучение» открывает курс из девяти тем и 70 русскоязычных конспектов [The Basics of Art History](https://smarthistory.org/curated-guide/the-basics-of-art-history/). Xcode включает папку `Resources/Smarthistory/The-Basics-of-Art-History` в ресурсы приложения. Для обновления курса отредактируйте Markdown в этой папке и пересоберите приложение. Порядок тем и конспектов задают числовые префиксы имён папок и файлов.
+
+Нативный экран материала по умолчанию выбирает режим «На русском». Снимок 70 материалов от 26 ноября 2026 года хранится в файле `Resources/Smarthistory/The-Basics-of-Art-History/SmarthistoryOriginals.json`. Он сохраняет порядок абзацев, заголовков, подписей, иллюстраций, библиографии и опубликованных расшифровок. Оригинальный текст статей доступен офлайн. Изображения загружаются по исходным ссылкам и кэшируются, а плееры YouTube представлены ссылками на соответствующие видео. Режим «На русском» использует Apple Translation, а переключатель «Оригинал» показывает исходный текст. SwiftData хранит отметки о прохождении и последние открытые материалы с прежними идентификаторами источников.
+
+Упражнения с картинами Cleveland Museum of Art находятся в конце каждой темы. Описание и интересный факт доступны на русском офлайн. При установленном языковом пакете Apple Translation приложение обновляет перевод по данным [Open Access API Cleveland Museum of Art](https://openaccess-api.clevelandart.org/).
+
 ## Тесты
 
 В Xcode запустите **Product → Test** на симуляторе iPhone. Unit-тесты проверяют декодирование, HTML, фильтрацию, дедупликацию, восстановление позиции и кэш перевода. UI-тесты работают на локальных данных с подменой музейного API и изображений.
@@ -79,13 +85,3 @@ SwiftData хранит оригиналы карточек, переводы, п
 - Для приёмочного замера FPS, холодного старта, памяти и утечек нужен физический iPhone и прогон Instruments, включая сценарий со 100 переходами.
 - Проверка прав выполняется при получении ответа API. Исторический кэш без нового ответа сохраняет последний известный статус.
 - Сервер изображений Harvard может вернуть HTTP 403. В этом случае из галереи можно переключиться на Кливленд.
-
-## Установка готовой сборки на симулятор
-
-Распакуйте `Artifacts/ArtGallery-Simulator-arm64.zip` на Mac с Apple Silicon. Запустите симулятор iPhone. Из каталога с распакованным приложением выполните:
-
-```sh
-xcrun simctl install booted ArtGallery.app
-xcrun simctl launch booted org.artgallery.ios
-
-Artifacts/ArtGallery-iPhone-unsigned.zip contains the unsigned Release build for physical devices. Use the signing steps above to run the app on an iPhone.

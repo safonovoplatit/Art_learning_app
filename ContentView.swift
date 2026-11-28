@@ -74,14 +74,9 @@ struct ContentView: View {
             .modifier(TranslationIfEnabled(model: model, enabled: translationEnabled))
         }
         .background(Color(uiColor: .systemBackground))
-        .task {
-            model.restore()
-            await model.load()
-        }
         .onChange(of: model.nearEnd) { _, needsMore in
             if needsMore { Task { await model.load() } }
         }
-        .task { await model.observeConnectivity() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             Task { await model.images.clearMemory() }
         }
@@ -135,11 +130,19 @@ struct ContentView: View {
         }
     }
 
+    private var previousArrow: some View {
+        arrow("Предыдущее произведение", icon: "chevron.left", offset: -1)
+    }
+
+    private var nextArrow: some View {
+        arrow("Следующее произведение", icon: "chevron.right", offset: 1)
+    }
+
     private var footer: some View {
         VStack(spacing: 0) {
             Divider().padding(.horizontal, 22)
             HStack {
-                arrow("Предыдущее произведение", icon: "chevron.left", offset: -1)
+                previousArrow
                 Spacer(minLength: 8)
                 Group {
                     if model.loading && model.index == model.artworks.count - 1 {
@@ -161,7 +164,7 @@ struct ContentView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 Spacer(minLength: 8)
-                arrow("Следующее произведение", icon: "chevron.right", offset: 1)
+                nextArrow
             }
             .padding(.horizontal, 17)
             .padding(.vertical, 2)
@@ -171,16 +174,10 @@ struct ContentView: View {
     }
 
     private func arrow(_ title: LocalizedStringKey, icon: String, offset: Int) -> some View {
-        Button {
+        GalleryArrow(title: title, icon: icon, offset: offset,
+                     enabled: model.artworks.indices.contains(model.index + offset)) {
             select(model.index + offset)
-        } label: {
-            Image(systemName: icon).font(.body.weight(.medium)).frame(width: 48, height: 48)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(offset > 0 ? "next-artwork" : "previous-artwork")
-        .disabled(!model.artworks.indices.contains(model.index + offset))
-        .opacity(model.artworks.indices.contains(model.index + offset) ? 1 : 0.25)
     }
 
     private func select(_ target: Int) {
@@ -209,5 +206,27 @@ private struct TranslationIfEnabled: ViewModifier {
     func body(content: Content) -> some View {
         if enabled { content.modifier(GalleryTranslation(model: model)) }
         else { content }
+    }
+}
+
+
+struct GalleryArrow: View {
+    let title: LocalizedStringKey
+    let icon: String
+    let offset: Int
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            Image(systemName: icon).font(.body.weight(.medium)).frame(width: 48, height: 48)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(offset > 0 ? "next-artwork" : "previous-artwork")
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.25)
     }
 }

@@ -7,6 +7,7 @@ final class GalleryModel {
     enum Failure { case offline, network, storage }
 
     private let repository: any ArtworkRepository
+    private var deferredStarters: [Artwork] = []
     private let shuffleArtworks: Bool
     let images: ImagePipeline
     var artworks: [Artwork] = []
@@ -35,6 +36,11 @@ final class GalleryModel {
         do {
             let snapshot = try repository.restore()
             artworks = shuffleArtworks ? snapshot.artworks.shuffled() : snapshot.artworks
+            if shuffleArtworks, snapshot.nextPage != nil, !artworks.isEmpty,
+               artworks.allSatisfy({ $0.source == .tretyakov && TretyakovCollection.starterDescription(for: $0.id) != nil }) {
+                deferredStarters = artworks
+                artworks = []
+            }
             favorites = snapshot.favorites
             favoriteFolders = snapshot.favoriteFolders
             index = shuffleArtworks ? 0 : (artworks.firstIndex { $0.id == snapshot.currentID } ?? 0)
@@ -56,6 +62,10 @@ final class GalleryModel {
         loading = true
         failure = nil
         defer {
+            if artworks.isEmpty && !Task.isCancelled {
+                artworks = deferredStarters
+                deferredStarters.removeAll()
+            }
             loading = false
             if !Task.isCancelled { attemptedInitialLoad = true }
         }
@@ -64,12 +74,16 @@ final class GalleryModel {
         for _ in 0..<6 {
             guard let page = nextPage, nearEnd, !Task.isCancelled else { return }
             do {
-                let loaded = try await repository.load(page: page, knownIDs: Set(artworks.map(\.id)))
+                let loaded = try await repository.load(page: page, knownIDs: Set((artworks + deferredStarters).map(\.id)))
                 let selected = current?.id
                 artworks.removeAll { loaded.restrictedIDs.contains($0.id) }
                 favorites.removeAll { loaded.restrictedIDs.contains($0.id) }
                 for artworkID in loaded.restrictedIDs { removeArtworkFromFolders(artworkID) }
-                artworks.append(contentsOf: shuffleArtworks ? loaded.artworks.shuffled() : loaded.artworks)
+                if !loaded.artworks.isEmpty {
+                    let batch = loaded.artworks + deferredStarters
+                    deferredStarters.removeAll()
+                    artworks.append(contentsOf: shuffleArtworks ? batch.shuffled() : batch)
+                }
                 nextPage = loaded.nextPage
                 index = artworks.firstIndex { $0.id == selected } ?? min(index, max(0, artworks.count - 1))
             } catch is CancellationError {
@@ -170,12 +184,19 @@ final class GalleryModel {
     }
 
     func prefetch(width: Int) async {
-        let candidates = [index, index + 1, index - 1, index + 2, index - 2].compactMap {
+        // The visible card starts its own request. Keep spare connections for it.
+        let neighbors = [index + 1, index - 1, index + 2, index - 2].compactMap {
             artworks.indices.contains($0) ? artworks[$0] : nil
         }
-        for artwork in candidates {
-            guard !Task.isCancelled else { return }
-            _ = try? await images.image(artwork.imageURL(width: width), pixels: width * 3 / 2, fallback: artwork.fallbackImageURL(width: width))
+        await withTaskGroup(of: Void.self) { group in
+            for (offset, artwork) in neighbors.enumerated() {
+                if offset >= 2 { await group.next() }
+                guard !Task.isCancelled else { return }
+                group.addTask(priority: .utility) { [images] in
+                    _ = try? await images.image(artwork.imageURL(width: width), pixels: width * 3 / 2,
+                                                fallback: artwork.fallbackImageURL(width: width))
+                }
+            }
         }
     }
 
@@ -184,7 +205,7 @@ final class GalleryModel {
             artworks.indices.contains($0) ? artworks[$0] : nil
         }
         let priority = Set(adjacent.map(\.id))
-        return (adjacent + artworks.filter { !priority.contains($0.id) }).filter { $0.translation == nil }
+        return (adjacent + artworks.filter { !priority.contains($0.id) }).filter { $0.source != .tretyakov && $0.translation == nil }
     }
 
     func apply(_ translation: ArtworkTranslation, to id: String) throws {

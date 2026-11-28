@@ -2,12 +2,16 @@ import SwiftUI
 @preconcurrency import Translation
 
 @MainActor
-private struct TranslationService {
+struct TranslationService {
     static let source = Locale.Language(identifier: "en")
     static let target = Locale.Language(identifier: "ru")
 
     func availability() async -> LanguageAvailability.Status {
         await LanguageAvailability().status(from: Self.source, to: Self.target)
+    }
+
+    func translate(_ text: String, using session: TranslationSession) async throws -> String {
+        try await session.translate(MuseumText.expandingAbbreviations(in: text)).targetText
     }
 
     func translate(_ artwork: Artwork, using session: TranslationSession) async throws -> ArtworkTranslation {
@@ -21,13 +25,11 @@ private struct TranslationService {
         if let known = titles[artwork.originalTitle] {
             title = known
         } else {
-            let sourceTitle = MuseumText.expandingAbbreviations(in: artwork.originalTitle)
-            let translated = try await session.translate(sourceTitle).targetText
+            let translated = try await translate(artwork.originalTitle, using: session)
             let singleParagraph = translated.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             title = singleParagraph.isEmpty ? artwork.originalTitle : singleParagraph
         }
-        let sourceAnnotation = MuseumText.expandingAbbreviations(in: artwork.originalDescription)
-        let annotation = try await session.translate(sourceAnnotation).targetText
+        let annotation = try await translate(artwork.originalDescription, using: session)
         try Task.checkCancellation()
         return ArtworkTranslation(
             title: title, annotation: annotation, sourceTitle: artwork.originalTitle,

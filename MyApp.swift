@@ -3,19 +3,36 @@ import SwiftUI
 
 @main
 struct MyApp: App {
-    @AppStorage("gallery.museum.offlineStarter") private var museum = MuseumSource.cleveland
+    @State private var museum = MuseumSource.tretyakov
     @State private var model: GalleryModel?
+    @State private var learningStore: LearningStore?
     @State private var activeMuseum: MuseumSource?
     @State private var startupFailed = false
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if let model, activeMuseum == selectedMuseum {
-                    ContentView(model: model, translationEnabled: !Self.isUITest,
-                                museum: selectedMuseum, museums: Self.availableMuseums,
-                                selectMuseum: { museum = $0 })
-                        .id(selectedMuseum)
+                if let model, let learningStore, activeMuseum == selectedMuseum {
+                    TabView {
+                        Tab("Галерея", systemImage: "photo.artframe") {
+                            ContentView(model: model, translationEnabled: !Self.isUITest,
+                                        museum: selectedMuseum, museums: Self.availableMuseums,
+                                        selectMuseum: { museum = $0 })
+                                .id(selectedMuseum)
+                        }
+                        Tab("Обучение", systemImage: "book") {
+                            LearningView(store: learningStore, images: model.images)
+                        }
+                        Tab("Практика", systemImage: "rectangle.on.rectangle") {
+                            ArtworkPracticeView(model: model)
+                                .id(selectedMuseum)
+                        }
+                    }
+                    .task(id: selectedMuseum) {
+                        model.restore()
+                        await model.load()
+                    }
+                    .task(id: selectedMuseum) { await model.observeConnectivity() }
                 } else if startupFailed {
                     ContentUnavailableView {
                         Label("Не удалось открыть локальную коллекцию", systemImage: "externaldrive")
@@ -53,22 +70,24 @@ struct MyApp: App {
 
     private static var availableMuseums: [MuseumSource] {
         if isUITest { return [] }
-        return harvardKey.isEmpty ? [.cleveland] : [.cleveland, .harvard]
+        return harvardKey.isEmpty ? [.cleveland, .tretyakov] : [.cleveland, .harvard, .tretyakov]
     }
 
     private var selectedMuseum: MuseumSource {
-        Self.availableMuseums.contains(museum) ? museum : .cleveland
+        if Self.isLiveGalleryTest || Self.isUITest { return .cleveland }
+        return Self.availableMuseums.contains(museum) ? museum : .tretyakov
     }
 
     private func start() {
         do {
             let config = ModelConfiguration(isStoredInMemoryOnly: Self.isUITest || Self.isLiveGalleryTest)
             let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self, StoredFavoriteFolder.self,
-                                               StoredFavoriteFolderArtwork.self,
+                                               StoredFavoriteFolderArtwork.self, StoredLesson.self, StoredLessonProgress.self,
                                                configurations: config)
             var source = Self.isLiveGalleryTest ? .cleveland : selectedMuseum
             var provider: any MuseumAPIProvider
             switch source {
+            case .tretyakov: provider = TretyakovCollection()
             case .cleveland: provider = ClevelandAPI()
             case .harvard: provider = HarvardAPI(apiKey: Self.harvardKey)
             }
@@ -83,12 +102,14 @@ struct MyApp: App {
             }
             #endif
             let store = GalleryStore(container: container, provider: provider, source: source)
+            learningStore = LearningStore(container: container)
             model = GalleryModel(repository: store, images: images,
                                  shuffleArtworks: !Self.isUITest && !Self.isLiveGalleryTest)
             activeMuseum = selectedMuseum
             startupFailed = false
         } catch {
             model = nil
+            learningStore = nil
             startupFailed = true
         }
     }

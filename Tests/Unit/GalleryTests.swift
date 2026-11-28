@@ -1,15 +1,93 @@
 #if ART_GALLERY_TEST_TARGET
 import SwiftData
 import SwiftUI
+import UIKit
 import XCTest
 @testable import ArtGallery
 
 @MainActor
 final class GalleryTests: XCTestCase {
+    func testBundledLearningCourseRestoresLegacyProgressAndResumes() throws {
+        let catalog = try LearningCatalog.load()
+        XCTAssertEqual(catalog.topics.map { $0.articles.count }, [10, 7, 4, 5, 5, 9, 6, 8, 16])
+        for topic in catalog.topics {
+            let illustration = try XCTUnwrap(LearningIllustration.forTopic(topic.id))
+            XCTAssertNotNil(UIImage(named: illustration.asset))
+        }
+
+        let first = try XCTUnwrap(catalog.articles.first)
+        XCTAssertEqual(first.id, "https://smarthistory.org/why-art-history-doesnt-explain-art/")
+        XCTAssertEqual(first.paragraphs.count, 2)
+        XCTAssertTrue(first.matches("свидетельства", topic: ""))
+        let color = try XCTUnwrap(catalog.articles.first { $0.id == "https://smarthistory.org/color/" })
+        let container = try ModelContainer(for: StoredLessonProgress.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = ModelContext(container)
+        context.insert(StoredLessonProgress(lessonID: color.id, completedAt: .now))
+        try context.save()
+
+        let store = LearningStore(container: container)
+        store.loadProgress()
+        XCTAssertTrue(store.completedArticleIDs.contains(color.id))
+        let second = catalog.articles[1]
+        store.open(second.id)
+
+        let reopened = LearningStore(container: container)
+        reopened.loadProgress()
+        XCTAssertEqual(catalog.nextUnread(completed: reopened.completedArticleIDs,
+                                         recentlyOpened: reopened.recentlyOpenedArticleIDs)?.id, second.id)
+        reopened.toggleCompletion(second.id)
+        XCTAssertEqual(catalog.nextUnread(completed: reopened.completedArticleIDs,
+                                         recentlyOpened: reopened.recentlyOpenedArticleIDs)?.id, first.id)
+    }
+
+    func testEverySmarthistoryLessonHasItsOriginalTextAndMedia() throws {
+        let catalog = try LearningCatalog.load()
+        let documents = catalog.articles.compactMap { SmarthistoryDocument.article(at: $0.original) }
+        XCTAssertEqual(documents.count, catalog.articles.count)
+        XCTAssertEqual(documents.flatMap(\.blocks).filter { $0.kind == .image }.count, 156)
+        XCTAssertEqual(documents.flatMap(\.blocks).filter { $0.kind == .video }.count, 49)
+        XCTAssertTrue(documents.allSatisfy { !$0.title.isEmpty && !$0.blocks.isEmpty })
+
+        let line = try XCTUnwrap(SmarthistoryDocument.originals["/line/"])
+        let firstImage = try XCTUnwrap(line.blocks.firstIndex { $0.kind == .image })
+        XCTAssertEqual(line.blocks[firstImage + 1].kind, .caption)
+        XCTAssertEqual(line.blocks[firstImage].url?.host, "smarthistory.org")
+        let paragraph = try XCTUnwrap(line.blocks.first { $0.kind == .paragraph }?.runs)
+        XCTAssertTrue(String(SmarthistoryDocument.attributed(paragraph).characters)
+            .hasPrefix("Line is the most basic visual element."))
+        let caption = try XCTUnwrap(line.blocks[firstImage + 1].runs)
+        XCTAssertTrue(caption.contains { $0.traits == 2 })
+        XCTAssertEqual(String(SmarthistoryDocument.attributed(caption).characters), caption.map(\.text).joined())
+
+        let goya = try XCTUnwrap(SmarthistoryDocument.originals["/art-historical-analysis/"])
+        XCTAssertTrue(goya.blocks.contains { $0.runs?.map(\.text).joined() == "Video transcript" })
+        XCTAssertTrue(goya.blocks.contains { $0.kind == .video && $0.url?.host == "www.youtube.com" })
+    }
+
+    func testClevelandLearningNotesDecodeByAccessionNumber() throws {
+        let response = Data("""
+        {"data":{"accession_number":"1958.39","description":"<p>Snow &amp; trees.</p>",
+                 "did_you_know":"<p>Monet kept the painting.</p>"}}
+        """.utf8)
+        let notes = try ClevelandAPI.decodeNotes(response, accession: "1958.39")
+        XCTAssertEqual(notes.description, "Snow & trees.")
+        XCTAssertEqual(notes.fact, "Monet kept the painting.")
+        XCTAssertThrowsError(try ClevelandAPI.decodeNotes(response, accession: "1922.1133"))
+
+        let empty = Data("""
+        {"data":{"accession_number":"1958.39","description":"<p>&nbsp;</p>","did_you_know":null}}
+        """.utf8)
+        let emptyNotes = try ClevelandAPI.decodeNotes(empty, accession: "1958.39")
+        XCTAssertNil(emptyNotes.description)
+        XCTAssertNil(emptyNotes.fact)
+    }
+
     func testClevelandUsesItsOwnCC0ImagesAndPaginates() throws {
         let response = Data("""
         {"info":{"total":25},"data":[
           {"id":94979,"title":"Nathaniel Hurd","description":"Portrait","share_license_status":"CC0",
+           "genre":"<em>Portrait</em>",
            "url":"https://clevelandart.org/art/1915.534",
            "images":{"web":{"url":"https://openaccess-cdn.clevelandart.org/web.jpg"},
                      "print":{"url":"https://openaccess-cdn.clevelandart.org/print.jpg"}}},
@@ -21,6 +99,7 @@ final class GalleryTests: XCTestCase {
         XCTAssertEqual(page.artworks.map(\.id), ["cleveland:94979"])
         XCTAssertEqual(page.restrictedIDs, ["cleveland:9"])
         XCTAssertEqual(page.nextPage, 2)
+        XCTAssertEqual(work.genre, "Portrait")
         XCTAssertEqual(work.imageURL(width: 843).lastPathComponent, "web.jpg")
         XCTAssertEqual(work.imageURL(width: 1800).lastPathComponent, "print.jpg")
     }
@@ -39,7 +118,28 @@ final class GalleryTests: XCTestCase {
         XCTAssertEqual(page.restrictedIDs, ["harvard:12455"])
         XCTAssertEqual(page.artworks.map(\.id), ["harvard:1429"])
         XCTAssertEqual(page.artworks.first?.originalDescription, "Mist & trees.")
+        XCTAssertNil(page.artworks.first?.genre)
         XCTAssertEqual(page.artworks.first?.source, .harvard)
+    }
+
+    func testQuizUsesDistinctAnswersAndSkipsMissingMetadata() async throws {
+        let works = try await GalleryFixture().page(1).artworks
+        let round = ArtworkQuizQuestion.round(from: works)
+        XCTAssertEqual(round.map(\.kind), [.title, .artist, .genre])
+        for question in round {
+            XCTAssertEqual(question.options.count, 3)
+            XCTAssertEqual(Set(question.options).count, 3)
+            XCTAssertTrue(question.options.contains(question.answer))
+            XCTAssertEqual(question.answer, question.kind.answer(for: question.artwork))
+        }
+
+        var sameGenre = works[1]
+        sameGenre.genre = works[0].genre?.uppercased()
+        var noGenre = works[2]
+        noGenre.genre = nil
+        XCTAssertFalse(ArtworkQuizQuestion.round(from: [works[0], sameGenre, noGenre])
+            .contains { $0.kind == .genre })
+        XCTAssertFalse(ArtworkQuizQuestion.isAvailable(in: [works[0]]))
     }
 
     func testMuseumImageRejectionUsesAlternateRenditionAndCachesIt() async throws {

@@ -7,20 +7,26 @@ struct GalleryFixture: MuseumAPIProvider {
             "Первая картина", "Вторая картина",
             "Длинное название картины с подробным описанием пейзажа и вечернего света"
         ]
+        let artists = ["Claude Monet", "Vincent van Gogh", "Edgar Degas"]
+        let genres = ["Пейзаж", "Натюрморт", "Портрет"]
         let works = titles.enumerated().map { i, title in
-            Artwork(id: "cleveland:\(i)", source: .cleveland, originalTitle: title, originalArtist: "Claude Monet",
+            Artwork(id: "cleveland:\(i)", source: .cleveland, originalTitle: title, originalArtist: artists[i],
                     originalDescription: "Аннотация для проверки галереи.", creationDate: "1880",
                     museumName: "Cleveland Museum of Art", city: "Cleveland", country: "United States",
                     imageBase: URL(string: "https://fixture.invalid/\(i)")!,
                     sourceURL: URL(string: "https://clevelandart.org/art/1915.534")!,
-                    imageRights: "CC0 1.0", credit: nil, retrievedAt: .now)
+                    imageRights: "CC0 1.0", credit: nil, retrievedAt: .now, genre: genres[i])
         }
         return ArtworkPage(artworks: works, nextPage: nil, restrictedIDs: [])
     }
 }
 
 final class GalleryFixtureImage: URLProtocol {
-    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "fixture.invalid" }
+    override class func canInit(with request: URLRequest) -> Bool {
+        guard let url = request.url else { return false }
+        return url.host == "fixture.invalid"
+            || (url.host == "smarthistory.org" && url.path.hasPrefix("/wp-content/uploads/"))
+    }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {

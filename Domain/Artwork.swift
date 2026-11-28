@@ -3,11 +3,13 @@ import Foundation
 enum MuseumSource: String, Codable, Sendable {
     case harvard
     case cleveland
+    case tretyakov
 
     var displayName: String {
         switch self {
         case .harvard: "Harvard Art Museums"
         case .cleveland: "Cleveland Museum of Art"
+        case .tretyakov: "Третьяковская галерея"
         }
     }
 }
@@ -36,6 +38,8 @@ struct Artwork: Identifiable, Codable, Hashable, Sendable {
     var annotation: String { translation?.annotation ?? originalDescription }
     var translation: ArtworkTranslation?
     var largeImageURL: URL?
+    var reproductionURL: URL?
+    var genre: String?
 
     var author: String {
         guard let originalArtist else { return String(localized: "Неизвестный автор") }
@@ -44,14 +48,14 @@ struct Artwork: Identifiable, Codable, Hashable, Sendable {
 
     var displayDate: String? {
         creationDate?.replacingOccurrences(
-            of: #"(?i)^\s*(?:c|ca|circa|approx|approximately)\.?\s*"#,
+            of: #"(?i)^\s*(?:approximately|approx|circa|ca|c)(?=[.\s\d−-])\.?\s*"#,
             with: "",
             options: .regularExpression
         )
     }
 
     func imageURL(width: Int) -> URL {
-        if source == .cleveland { return width > 960 ? (largeImageURL ?? imageBase) : imageBase }
+        if source != .harvard { return width > 960 ? (largeImageURL ?? imageBase) : imageBase }
         return imageBase.appending(path: "full").appending(path: "\(width),")
             .appending(path: "0").appending(path: "default.jpg")
     }

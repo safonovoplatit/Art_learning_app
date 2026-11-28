@@ -103,12 +103,14 @@ final class GalleryStore: ArtworkRepository {
             .sorted { ($0.0.order ?? 0) < ($1.0.order ?? 0) }.map { $0.1 }
         let restartCleveland = source == .cleveland && state?.nextPage == nil
             && gallery.count <= 3
+        let resumeTretyakov = source == .tretyakov && state?.nextPage == nil
+            && gallery.count == 4 && gallery.allSatisfy { !$0.id.hasPrefix("tretyakov:Q") }
         return GallerySnapshot(
             artworks: gallery,
             favorites: available.filter { $0.0.savedAt != nil }
                 .sorted { ($0.0.savedAt ?? .distantPast) > ($1.0.savedAt ?? .distantPast) }.map { $0.1 },
             favoriteFolders: folders,
-            currentID: state?.currentID, nextPage: state == nil || restartCleveland || (source == .harvard && !available.contains { $0.1.source == .harvard && $0.0.order != nil }) ? 1 : state?.nextPage
+            currentID: state?.currentID, nextPage: state == nil || restartCleveland || (source == .harvard && !available.contains { $0.1.source == .harvard && $0.0.order != nil }) ? 1 : (resumeTretyakov ? 2 : state?.nextPage)
         )
     }
 

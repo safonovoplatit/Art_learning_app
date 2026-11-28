@@ -3,6 +3,159 @@ import XCTest
 
 final class GalleryUITests: XCTestCase {
     @MainActor
+    func testExerciseArtworkNotesAppearInRussian() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch()
+        let learning = app.buttons["Обучение"]
+        XCTAssertTrue(learning.waitForExistence(timeout: 8))
+        learning.tap()
+        XCTAssertTrue(app.buttons["learning-resume"].waitForExistence(timeout: 5))
+
+        let topic = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Принципы композиции")).firstMatch
+        for _ in 0..<4 where !topic.isHittable { app.swipeUp() }
+        XCTAssertTrue(topic.isHittable)
+        topic.tap()
+
+        let exercises = app.buttons["Упражнения с картиной"]
+        for _ in 0..<4 where !exercises.isHittable { app.swipeUp() }
+        XCTAssertTrue(exercises.isHittable)
+        exercises.tap()
+
+        let description = app.staticTexts["learning-artwork-description"]
+        let fact = app.staticTexts["learning-artwork-fact"]
+        for _ in 0..<4 where !fact.isHittable { app.swipeUp() }
+        XCTAssertTrue(description.label.contains("Икинс"))
+        XCTAssertTrue(fact.label.contains("гребные гонки"))
+    }
+
+    @MainActor
+    func testLearningOpensInRussianAndTracksProgress() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch()
+        let learning = app.buttons["Обучение"]
+        XCTAssertTrue(learning.waitForExistence(timeout: 8))
+        learning.tap()
+
+        let resume = app.buttons["learning-resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        captureLearningScreen("Course")
+        resume.tap()
+
+        let russian = app.buttons["На русском"]
+        let original = app.buttons["Оригинал"]
+        let title = app.staticTexts["learning-reader-title"]
+        XCTAssertTrue(russian.waitForExistence(timeout: 5))
+        XCTAssertTrue(russian.isSelected)
+        XCTAssertFalse(app.buttons["Конспект"].exists)
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.label, "Почему история искусства устроена иначе, чем математика")
+
+        original.tap()
+        XCTAssertTrue(original.isSelected)
+        XCTAssertEqual(title.label, "Why art history isn’t like math")
+        XCTAssertTrue(app.images.matching(identifier: "smarthistory-inline-image").firstMatch.waitForExistence(timeout: 5))
+        russian.tap()
+        XCTAssertTrue(russian.isSelected)
+        captureLearningScreen("Reader")
+
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+
+        let search = app.searchFields.firstMatch
+        if !search.isHittable { app.swipeDown() }
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Chase")
+        let result = app.buttons["Зачем корпорации покупают искусство"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        result.tap()
+        XCTAssertTrue(russian.waitForExistence(timeout: 5))
+        XCTAssertTrue(russian.isSelected)
+        XCTAssertEqual(title.label, "Зачем корпорации покупают искусство")
+
+        let completion = app.buttons["learning-completion"]
+        for _ in 0..<8 where !completion.isHittable { app.swipeUp() }
+        XCTAssertTrue(completion.isHittable)
+        completion.tap()
+        XCTAssertEqual(completion.label, "Пройдено")
+
+        let next = app.buttons["learning-next"]
+        if !next.isHittable { app.swipeUp() }
+        next.tap()
+        XCTAssertTrue(russian.waitForExistence(timeout: 5))
+        XCTAssertTrue(russian.isSelected)
+        XCTAssertNotEqual(title.label, "Зачем корпорации покупают искусство")
+    }
+
+    @MainActor
+    private func captureLearningScreen(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func testPracticeTabOpensQuizAndFlashcards() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch()
+        let practice = app.buttons["Практика"]
+        XCTAssertTrue(practice.waitForExistence(timeout: 8))
+        practice.tap()
+
+        let quiz = app.buttons["practice-quiz"]
+        XCTAssertTrue(quiz.waitForExistence(timeout: 5))
+        let quizReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: quiz)
+        XCTAssertEqual(XCTWaiter.wait(for: [quizReady], timeout: 5), .completed)
+        quiz.tap()
+
+        let answers = app.buttons.matching(identifier: "quiz-answer")
+        XCTAssertTrue(answers.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(answers.count, 3)
+        XCTAssertTrue(app.staticTexts["Как называется эта картина?"].exists)
+        XCTAssertGreaterThan(answers["Длинное название картины с подробным описанием пейзажа и вечернего света"].frame.height,
+                             answers["Первая картина"].frame.height)
+        answers.firstMatch.tap()
+        let next = app.buttons["quiz-next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        if !next.isHittable { app.swipeUp() }
+        next.tap()
+        XCTAssertTrue(app.staticTexts["Вопрос 2 из 3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Кто написал эту картину?"].exists)
+        XCTAssertTrue(answers["Клод Моне"].exists)
+        answers.firstMatch.tap()
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        if !next.isHittable { app.swipeUp() }
+        next.tap()
+        XCTAssertTrue(app.staticTexts["К какому жанру относится эта картина?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(answers["Натюрморт"].exists)
+
+        app.navigationBars.buttons.firstMatch.tap()
+        let flashcards = app.buttons["practice-flashcards"]
+        XCTAssertTrue(flashcards.waitForExistence(timeout: 5))
+        flashcards.tap()
+
+        let cardAction = app.buttons["flashcard-action"]
+        XCTAssertTrue(cardAction.waitForExistence(timeout: 5))
+        let artwork = app.buttons["open-artwork"]
+        XCTAssertTrue(artwork.waitForExistence(timeout: 5))
+        artwork.swipeLeft()
+        XCTAssertTrue(app.staticTexts["Картина 2 из 3"].waitForExistence(timeout: 5))
+        artwork.swipeRight()
+        XCTAssertTrue(app.staticTexts["Картина 1 из 3"].waitForExistence(timeout: 5))
+        XCTAssertEqual(cardAction.label, "Показать ответ")
+        XCTAssertTrue(app.staticTexts["Просмотрено: 0"].exists)
+
+        cardAction.tap()
+        XCTAssertEqual(cardAction.label, "Следующая картина")
+        XCTAssertTrue(app.staticTexts["Просмотрено: 1"].exists)
+        if !cardAction.isHittable { app.swipeUp() }
+        cardAction.tap()
+        XCTAssertTrue(app.staticTexts["Картина 2 из 3"].waitForExistence(timeout: 5))
+        XCTAssertEqual(cardAction.label, "Показать ответ")
+    }
+
+    @MainActor
     func testSwipeBackAndCancelSmallDrag() {
         let app = launch()
         XCUIDevice.shared.orientation = .portrait

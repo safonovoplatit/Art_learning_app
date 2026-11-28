@@ -10,6 +10,7 @@ struct ArtworkCard: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var scrollSpace
+    @State private var reading: TretyakovCollection.Reading?
     @State private var favoriteFeedback = 0
 
     private let panelOverlap: CGFloat = 24
@@ -25,6 +26,11 @@ struct ArtworkCard: View {
             }
         }
         .background(Color(uiColor: .systemBackground))
+        .task(id: artwork.id) {
+            reading = nil
+            let result = try? await TretyakovCollection().reading(for: artwork)
+            if !Task.isCancelled { reading = result }
+        }
         .sensoryFeedback(.success, trigger: favoriteFeedback)
     }
 
@@ -86,7 +92,7 @@ struct ArtworkCard: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 7) {
                 Text(artwork.title)
-                    .font(.largeTitle.weight(.semibold))
+                    .font(.system(.largeTitle, design: .serif).weight(.semibold))
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -104,10 +110,23 @@ struct ArtworkCard: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
 
-            Text(artwork.annotation)
+            let article = reading.flatMap { $0.id == artwork.id ? $0 : nil }
+            Text(article?.text ?? TretyakovCollection.galleryNote(for: artwork))
+                .fixedSize(horizontal: false, vertical: true)
                 .font(.body)
                 .lineSpacing(5)
 
+            if artwork.id == "tretyakov:Q11824935" {
+                Link("О портрете · Третьяковская галерея", destination: URL(string: "https://my.tretyakov.ru/app/masterpiece/20705")!)
+                    .font(.caption)
+            }
+            if let article {
+                HStack {
+                    Link("Фрагмент статьи · Википедия", destination: article.source)
+                    Link("CC BY-SA 4.0", destination: URL(string: "https://creativecommons.org/licenses/by-sa/4.0/")!)
+                }
+                .font(.caption)
+            }
             Divider()
             VStack(alignment: .leading, spacing: 6) {
                 Link(destination: artwork.sourceURL) {
@@ -116,6 +135,7 @@ struct ArtworkCard: View {
                         .frame(minHeight: 44, alignment: .leading)
                 }
                 Text("Изображение: \(artwork.imageRights)")
+                if let url = artwork.reproductionURL { Link("Репродукция на Wikimedia Commons", destination: url) }
                 Link(artwork.source.displayName, destination: artwork.sourceURL)
                 if artwork.translation != nil { Text("Название и аннотация переведены автоматически.") }
                 if let credit = artwork.credit { Text(credit) }

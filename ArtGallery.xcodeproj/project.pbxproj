@@ -21,6 +21,7 @@
 		9C09EA7D00A34AD0B18DCD7A /* Data/TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A33185CE1AE4195A89FFDF5 /* Data/TranslationService.swift */; };
 		A241A140FB1348A9AE5EE600 /* Data/HarvardAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A241A140FB1348A9AE5EE601 /* Data/HarvardAPI.swift */; };
 		A241A140FB1348A9AE5EE610 /* Data/ClevelandAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A241A140FB1348A9AE5EE611 /* Data/ClevelandAPI.swift */; };
+		BC41A140FB1348A9AE5EE610 /* Data/TretyakovCollection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC41A140FB1348A9AE5EE611 /* Data/TretyakovCollection.swift */; };
 		A8281404AD1846368F295AC8 /* Tests/Unit/GalleryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F5F2AA7DA664E35BF5F95EE /* Tests/Unit/GalleryTests.swift */; };
 		B28407B1D9C44569B98AA33A /* Data/GalleryFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD020BD42AB4635ACF9CFFB /* Data/GalleryFixture.swift */; };
 		B47B93C982E8497D97568A58 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B63C3FD8DC294DBCA9CEBE7D /* ContentView.swift */; };
@@ -28,6 +29,13 @@
 		F09B611C68CC4A5FBDBA6EC0 /* Features/GalleryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53C2C867701846E59CE1F031 /* Features/GalleryModel.swift */; };
 		F88418B6CE0D40D3B7DED976 /* Features/FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C877C6C1DCD459A99F248E1 /* Features/FavoritesView.swift */; };
 		FABA57E28B624869A677E328 /* Resources/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D5914C5219B54EBBBFDD3F08 /* Resources/Localizable.xcstrings */; };
+		C3F44D1A881D4F8C91E7A101 /* Data/LearningStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A102 /* Data/LearningStore.swift */; };
+		C3F44D1A881D4F8C91E7A103 /* Features/LearningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A104 /* Features/LearningView.swift */; };
+		C3F44D1A881D4F8C91E7A105 /* Features/ArtworkPracticeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A106 /* Features/ArtworkPracticeView.swift */; };
+		C3F44D1A881D4F8C91E7A107 /* Features/ArtworkFlashcardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A108 /* Features/ArtworkFlashcardsView.swift */; };
+		C3F44D1A881D4F8C91E7A109 /* Data/LearningCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A10A /* Data/LearningCatalog.swift */; };
+		C3F44D1A881D4F8C91E7A10B /* The-Basics-of-Art-History in Resources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A10C /* The-Basics-of-Art-History */; };
+		C3F44D1A881D4F8C91E7A10D /* Features/SmarthistoryPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A10E /* Features/SmarthistoryPage.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -67,12 +75,20 @@
 		A241A140FB1348A9AE5EE601 /* Data/HarvardAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/HarvardAPI.swift; sourceTree = "<group>"; };
 		A241A140FB1348A9AE5EE602 /* Config/Gallery.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Gallery.xcconfig; sourceTree = "<group>"; };
 		A241A140FB1348A9AE5EE611 /* Data/ClevelandAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/ClevelandAPI.swift; sourceTree = "<group>"; };
+		BC41A140FB1348A9AE5EE611 /* Data/TretyakovCollection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/TretyakovCollection.swift; sourceTree = "<group>"; };
 		B1C122B22B7C49848C7D2271 /* ArtGallery.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = ArtGallery.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B63C3FD8DC294DBCA9CEBE7D /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		C94F19A1F4564C979F26418F /* Features/ArtworkPager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/ArtworkPager.swift; sourceTree = "<group>"; };
 		D2FE21962EE64CF19346F112 /* Data/MuseumText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/MuseumText.swift; sourceTree = "<group>"; };
 		D3BBD9C4308D4FF78A73C5C2 /* Features/ArtworkViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/ArtworkViewer.swift; sourceTree = "<group>"; };
 		D5914C5219B54EBBBFDD3F08 /* Resources/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Resources/Localizable.xcstrings; sourceTree = "<group>"; };
+		C3F44D1A881D4F8C91E7A102 /* Data/LearningStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/LearningStore.swift; sourceTree = "<group>"; };
+		C3F44D1A881D4F8C91E7A104 /* Features/LearningView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/LearningView.swift; sourceTree = "<group>"; };
+		C3F44D1A881D4F8C91E7A106 /* Features/ArtworkPracticeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/ArtworkPracticeView.swift; sourceTree = "<group>"; };
+		C3F44D1A881D4F8C91E7A108 /* Features/ArtworkFlashcardsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/ArtworkFlashcardsView.swift; sourceTree = "<group>"; };
+		C3F44D1A881D4F8C91E7A10A /* Data/LearningCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/LearningCatalog.swift; sourceTree = "<group>"; };
+		C3F44D1A881D4F8C91E7A10C /* The-Basics-of-Art-History */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Resources/Smarthistory/The-Basics-of-Art-History"; sourceTree = "<group>"; };
+		C3F44D1A881D4F8C91E7A10E /* Features/SmarthistoryPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/SmarthistoryPage.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -105,12 +121,15 @@
 			children = (
 				A241A140FB1348A9AE5EE601 /* Data/HarvardAPI.swift */,
 				A241A140FB1348A9AE5EE611 /* Data/ClevelandAPI.swift */,
+				BC41A140FB1348A9AE5EE611 /* Data/TretyakovCollection.swift */,
 				A241A140FB1348A9AE5EE602 /* Config/Gallery.xcconfig */,
 				1F62A2965EFB4186AC013AEF /* MyApp.swift */,
 				B63C3FD8DC294DBCA9CEBE7D /* ContentView.swift */,
 				8B6F8742E570446EB522F390 /* Data/MuseumAPIError.swift */,
 				1AD020BD42AB4635ACF9CFFB /* Data/GalleryFixture.swift */,
 				560F2A485D6947F7843A9CC9 /* Data/GalleryStore.swift */,
+				C3F44D1A881D4F8C91E7A102 /* Data/LearningStore.swift */,
+				C3F44D1A881D4F8C91E7A10A /* Data/LearningCatalog.swift */,
 				098D2D8C96914A0F966609EB /* Data/ImagePipeline.swift */,
 				D2FE21962EE64CF19346F112 /* Data/MuseumText.swift */,
 				7A33185CE1AE4195A89FFDF5 /* Data/TranslationService.swift */,
@@ -120,8 +139,13 @@
 				C94F19A1F4564C979F26418F /* Features/ArtworkPager.swift */,
 				D3BBD9C4308D4FF78A73C5C2 /* Features/ArtworkViewer.swift */,
 				8C877C6C1DCD459A99F248E1 /* Features/FavoritesView.swift */,
+				C3F44D1A881D4F8C91E7A104 /* Features/LearningView.swift */,
+				C3F44D1A881D4F8C91E7A10E /* Features/SmarthistoryPage.swift */,
+				C3F44D1A881D4F8C91E7A106 /* Features/ArtworkPracticeView.swift */,
+				C3F44D1A881D4F8C91E7A108 /* Features/ArtworkFlashcardsView.swift */,
 				53C2C867701846E59CE1F031 /* Features/GalleryModel.swift */,
 				3BB7690812AB46DD95361160 /* Assets.xcassets */,
+				C3F44D1A881D4F8C91E7A10C /* The-Basics-of-Art-History */,
 				D5914C5219B54EBBBFDD3F08 /* Resources/Localizable.xcstrings */,
 				6F5F2AA7DA664E35BF5F95EE /* Tests/Unit/GalleryTests.swift */,
 				490D17B1AFE6442A830D1DEF /* Tests/UI/GalleryUITests.swift */,
@@ -230,6 +254,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				754374153C954FA09815B996 /* Assets.xcassets in Resources */,
+				C3F44D1A881D4F8C91E7A10B /* The-Basics-of-Art-History in Resources */,
 				FABA57E28B624869A677E328 /* Resources/Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -257,6 +282,7 @@
 			files = (
 				A241A140FB1348A9AE5EE600 /* Data/HarvardAPI.swift in Sources */,
 				A241A140FB1348A9AE5EE610 /* Data/ClevelandAPI.swift in Sources */,
+				BC41A140FB1348A9AE5EE610 /* Data/TretyakovCollection.swift in Sources */,
 				4D60BFF4989B46298CE4C2FD /* MyApp.swift in Sources */,
 				B47B93C982E8497D97568A58 /* ContentView.swift in Sources */,
 				38F0F3933B8A476B8FC61C85 /* Data/MuseumAPIError.swift in Sources */,
@@ -272,6 +298,12 @@
 				7AD69E77F6C346CE98274F93 /* Features/ArtworkViewer.swift in Sources */,
 				F88418B6CE0D40D3B7DED976 /* Features/FavoritesView.swift in Sources */,
 				F09B611C68CC4A5FBDBA6EC0 /* Features/GalleryModel.swift in Sources */,
+				C3F44D1A881D4F8C91E7A101 /* Data/LearningStore.swift in Sources */,
+				C3F44D1A881D4F8C91E7A109 /* Data/LearningCatalog.swift in Sources */,
+				C3F44D1A881D4F8C91E7A103 /* Features/LearningView.swift in Sources */,
+				C3F44D1A881D4F8C91E7A10D /* Features/SmarthistoryPage.swift in Sources */,
+				C3F44D1A881D4F8C91E7A105 /* Features/ArtworkPracticeView.swift in Sources */,
+				C3F44D1A881D4F8C91E7A107 /* Features/ArtworkFlashcardsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -330,6 +362,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -461,6 +494,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
+				"CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]" = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

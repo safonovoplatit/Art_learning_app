@@ -1,11 +1,36 @@
 import Foundation
 import OSLog
 
+struct ClevelandArtworkNotes: Sendable {
+    let description: String?
+    let fact: String?
+}
+
 struct ClevelandAPI: MuseumAPIProvider {
     let session: URLSession
 
     init(session: URLSession = .shared) {
         self.session = session
+    }
+
+    func notes(for accession: String) async throws -> ClevelandArtworkNotes {
+        let baseURL = URL(string: "https://openaccess-api.clevelandart.org/api/artworks/")!
+        let url = baseURL.appending(path: accession)
+        let (data, response) = try await session.data(for: URLRequest(url: url, timeoutInterval: 15))
+        guard let http = response as? HTTPURLResponse else { throw MuseumAPIError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else { throw MuseumAPIError.http(http.statusCode) }
+        return try Self.decodeNotes(data, accession: accession)
+    }
+
+    static func decodeNotes(_ data: Data, accession: String) throws -> ClevelandArtworkNotes {
+        struct Response: Decodable { let data: ClevelandWork }
+
+        let work = try JSONDecoder().decode(Response.self, from: data).data
+        guard work.accession_number == accession else { throw MuseumAPIError.invalidResponse }
+        return ClevelandArtworkNotes(
+            description: MuseumText.plain(work.description) ?? MuseumText.plain(work.wall_description),
+            fact: MuseumText.plain(work.did_you_know)
+        )
     }
 
     func page(_ number: Int) async throws -> ArtworkPage {
@@ -78,9 +103,12 @@ private struct ClevelandWork: Decodable {
     }
 
     let id: Int?
+    let accession_number: String?
     let title: String?
+    let genre: String?
     let description: String?
     let wall_description: String?
+    let did_you_know: String?
     let creation_date: String?
     let creators: [Creator]?
     let share_license_status: String?
@@ -103,7 +131,8 @@ private struct ClevelandWork: Decodable {
             creationDate: MuseumText.plain(creation_date), museumName: "Cleveland Museum of Art",
             city: "Cleveland", country: "United States", imageBase: webImage, sourceURL: url,
             imageRights: "CC0 1.0",
-            credit: MuseumText.plain(creditline), retrievedAt: .now
+            credit: MuseumText.plain(creditline), retrievedAt: .now,
+            genre: MuseumText.plain(genre)
         )
         artwork.largeImageURL = largeImage
         return artwork

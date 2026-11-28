@@ -59,6 +59,7 @@ private struct HarvardWork: Decodable {
 
     let objectid: Int?
     let title: String?
+    let genre: String?
     let dated: String?
     let description: String?
     let labeltext: String?
@@ -84,7 +85,8 @@ private struct HarvardWork: Decodable {
             city: "Cambridge", country: "United States",
             imageBase: image, sourceURL: URL(string: "https://harvardartmuseums.org/collections/object/\(id)")!,
             imageRights: MuseumText.plain(imageCopyright ?? copyright) ?? "Harvard Art Museums",
-            credit: MuseumText.plain(creditline), retrievedAt: .now
+            credit: MuseumText.plain(creditline), retrievedAt: .now,
+            genre: MuseumText.plain(genre)
         )
     }
 }

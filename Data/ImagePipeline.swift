@@ -18,6 +18,7 @@ actor ImagePipeline {
     private let favoritesDirectory: URL
     private let session: URLSession
     private var running: [URL: Flight] = [:]
+    private var estimatedBytes: [URL: Int] = [:]
     private var keepOffline: Set<URL> = []
 
     init(session: URLSession? = nil, cacheDirectory: URL? = nil, favoritesDirectory: URL? = nil) {
@@ -188,23 +189,30 @@ actor ImagePipeline {
                 try? folder.setResourceValues(settings)
             }
             try data.write(to: location(url, in: directory), options: .atomic)
-            evict(from: directory, limit: favorite ? 100_000_000 : 300_000_000)
+            let limit = favorite ? 100_000_000 : 300_000_000
+            // Replacements and removals can only make this estimate conservative.
+            if let previous = estimatedBytes[directory], previous + data.count <= limit {
+                estimatedBytes[directory] = previous + data.count
+            } else {
+                estimatedBytes[directory] = evict(from: directory, limit: limit)
+            }
         } catch {
             // A full disk should not prevent displaying the downloaded artwork.
         }
     }
 
-    private func evict(from directory: URL, limit: Int) {
+    private func evict(from directory: URL, limit: Int) -> Int? {
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-        let entries = (try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)) ?? []
+        guard let entries = try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return nil }
         let dated = entries.compactMap { url -> (URL, Int, Date)? in
             guard let values = try? url.resourceValues(forKeys: Set(keys)), let size = values.fileSize else { return nil }
             return (url, size, values.contentModificationDate ?? .distantPast)
         }
         var total = dated.reduce(0) { $0 + $1.1 }
-        guard total > limit else { return }
+        guard total > limit else { return total }
         for (url, size, _) in dated.sorted(by: { $0.2 < $1.2 }) where total > limit {
             if (try? files.removeItem(at: url)) != nil { total -= size }
         }
+        return total
     }
 }
