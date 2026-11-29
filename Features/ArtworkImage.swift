@@ -8,6 +8,7 @@ struct ArtworkImage: View {
     var open: (() -> Void)?
     var offline = false
     var switchCollection: (() -> Void)?
+    var showsLoadingIndicator = true
 
     @State private var picture: UIImage?
     @State private var failed = false
@@ -39,7 +40,7 @@ struct ArtworkImage: View {
                         .frame(minHeight: 44)
                 }
                 .foregroundStyle(.secondary)
-            } else {
+            } else if showsLoadingIndicator || retry > 0 {
                 ProgressView().accessibilityLabel("Загрузка изображения")
             }
         }

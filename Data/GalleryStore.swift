@@ -70,6 +70,7 @@ final class GalleryStore: ArtworkRepository {
     }
 
     func restore() throws -> GallerySnapshot {
+        try migrateTretyakovFeed()
         let state = try storedState()
         let rows = try context.fetch(FetchDescriptor<StoredArtwork>())
         let decoded = rows.compactMap { row in decode(row).map { (row, $0) } }
@@ -103,14 +104,12 @@ final class GalleryStore: ArtworkRepository {
             .sorted { ($0.0.order ?? 0) < ($1.0.order ?? 0) }.map { $0.1 }
         let restartCleveland = source == .cleveland && state?.nextPage == nil
             && gallery.count <= 3
-        let resumeTretyakov = source == .tretyakov && state?.nextPage == nil
-            && gallery.count == 4 && gallery.allSatisfy { !$0.id.hasPrefix("tretyakov:Q") }
         return GallerySnapshot(
             artworks: gallery,
             favorites: available.filter { $0.0.savedAt != nil }
                 .sorted { ($0.0.savedAt ?? .distantPast) > ($1.0.savedAt ?? .distantPast) }.map { $0.1 },
             favoriteFolders: folders,
-            currentID: state?.currentID, nextPage: state == nil || restartCleveland || (source == .harvard && !available.contains { $0.1.source == .harvard && $0.0.order != nil }) ? 1 : (resumeTretyakov ? 2 : state?.nextPage)
+            currentID: state?.currentID, nextPage: state == nil || restartCleveland || (source == .harvard && !available.contains { $0.1.source == .harvard && $0.0.order != nil }) ? 1 : state?.nextPage
         )
     }
 
@@ -224,10 +223,37 @@ final class GalleryStore: ArtworkRepository {
         for membership in memberships { context.delete(membership) }
     }
 
-    private var stateKey: String { "gallery.\(source.rawValue)" }
+    private func migrateTretyakovFeed() throws {
+        guard source == .tretyakov, try storedState() == nil else { return }
+        if let catalog = try storedState(for: "gallery.tretyakov.catalog") {
+            try transaction {
+                catalog.key = stateKey
+                // Resume at the same catalog offset using pages of two.
+                catalog.nextPage = catalog.nextPage.map { ($0 - 1) * 18 / TretyakovCollection.pageSize + 1 }
+            }
+            return
+        }
 
-    private func storedState() throws -> StoredGallery? {
-        let key = stateKey
+        guard let legacy = try storedState(for: "gallery.tretyakov") else { return }
+
+        // The Wikidata cursor is incompatible with the museum catalog. Keep saved artwork and folder membership.
+        let prefix = "tretyakov:"
+        let rows = try context.fetch(FetchDescriptor<StoredArtwork>(
+            predicate: #Predicate { $0.order != nil && $0.id.starts(with: prefix) }
+        ))
+        try transaction {
+            for row in rows { row.order = nil }
+            legacy.key = stateKey
+            legacy.nextPage = 1
+        }
+    }
+
+    private var stateKey: String {
+        source == .tretyakov ? "gallery.tretyakov.catalog.pairs" : "gallery.\(source.rawValue)"
+    }
+
+    private func storedState(for key: String? = nil) throws -> StoredGallery? {
+        let key = key ?? stateKey
         return try context.fetch(FetchDescriptor<StoredGallery>(predicate: #Predicate { $0.key == key })).first
     }
 

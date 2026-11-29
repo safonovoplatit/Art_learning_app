@@ -7,8 +7,8 @@ final class GalleryModel {
     enum Failure { case offline, network, storage }
 
     private let repository: any ArtworkRepository
-    private var deferredStarters: [Artwork] = []
     private let shuffleArtworks: Bool
+    let preloadsGalleryImages: Bool
     let images: ImagePipeline
     var artworks: [Artwork] = []
     var favorites: [Artwork] = []
@@ -25,10 +25,12 @@ final class GalleryModel {
     var current: Artwork? { artworks.indices.contains(index) ? artworks[index] : nil }
     var nearEnd: Bool { artworks.count - index <= 6 }
 
-    init(repository: any ArtworkRepository, images: ImagePipeline, shuffleArtworks: Bool = true) {
+    init(repository: any ArtworkRepository, images: ImagePipeline, shuffleArtworks: Bool = true,
+         source: MuseumSource = .cleveland) {
         self.repository = repository
         self.images = images
         self.shuffleArtworks = shuffleArtworks
+        preloadsGalleryImages = source == .tretyakov
     }
 
     func restore() {
@@ -36,11 +38,6 @@ final class GalleryModel {
         do {
             let snapshot = try repository.restore()
             artworks = shuffleArtworks ? snapshot.artworks.shuffled() : snapshot.artworks
-            if shuffleArtworks, snapshot.nextPage != nil, !artworks.isEmpty,
-               artworks.allSatisfy({ $0.source == .tretyakov && TretyakovCollection.starterDescription(for: $0.id) != nil }) {
-                deferredStarters = artworks
-                artworks = []
-            }
             favorites = snapshot.favorites
             favoriteFolders = snapshot.favoriteFolders
             index = shuffleArtworks ? 0 : (artworks.firstIndex { $0.id == snapshot.currentID } ?? 0)
@@ -62,10 +59,6 @@ final class GalleryModel {
         loading = true
         failure = nil
         defer {
-            if artworks.isEmpty && !Task.isCancelled {
-                artworks = deferredStarters
-                deferredStarters.removeAll()
-            }
             loading = false
             if !Task.isCancelled { attemptedInitialLoad = true }
         }
@@ -74,16 +67,17 @@ final class GalleryModel {
         for _ in 0..<6 {
             guard let page = nextPage, nearEnd, !Task.isCancelled else { return }
             do {
-                let loaded = try await repository.load(page: page, knownIDs: Set((artworks + deferredStarters).map(\.id)))
+                let loaded = try await repository.load(page: page, knownIDs: Set(artworks.map(\.id)))
+                if preloadsGalleryImages {
+                    // Use the card rendition. The museum supplies the same URL at both card widths.
+                    await prefetch(loaded.artworks, width: 843, priority: artworks.isEmpty ? .userInitiated : .utility)
+                    try Task.checkCancellation()
+                }
                 let selected = current?.id
                 artworks.removeAll { loaded.restrictedIDs.contains($0.id) }
                 favorites.removeAll { loaded.restrictedIDs.contains($0.id) }
                 for artworkID in loaded.restrictedIDs { removeArtworkFromFolders(artworkID) }
-                if !loaded.artworks.isEmpty {
-                    let batch = loaded.artworks + deferredStarters
-                    deferredStarters.removeAll()
-                    artworks.append(contentsOf: shuffleArtworks ? batch.shuffled() : batch)
-                }
+                artworks.append(contentsOf: shuffleArtworks ? loaded.artworks.shuffled() : loaded.artworks)
                 nextPage = loaded.nextPage
                 index = artworks.firstIndex { $0.id == selected } ?? min(index, max(0, artworks.count - 1))
             } catch is CancellationError {
@@ -188,11 +182,15 @@ final class GalleryModel {
         let neighbors = [index + 1, index - 1, index + 2, index - 2].compactMap {
             artworks.indices.contains($0) ? artworks[$0] : nil
         }
+        await prefetch(neighbors, width: width, priority: .utility)
+    }
+
+    private func prefetch(_ artworks: [Artwork], width: Int, priority: TaskPriority) async {
         await withTaskGroup(of: Void.self) { group in
-            for (offset, artwork) in neighbors.enumerated() {
+            for (offset, artwork) in artworks.enumerated() {
                 if offset >= 2 { await group.next() }
                 guard !Task.isCancelled else { return }
-                group.addTask(priority: .utility) { [images] in
+                group.addTask(priority: priority) { [images] in
                     _ = try? await images.image(artwork.imageURL(width: width), pixels: width * 3 / 2,
                                                 fallback: artwork.fallbackImageURL(width: width))
                 }
@@ -200,12 +198,22 @@ final class GalleryModel {
         }
     }
 
+    @ObservationIgnored private var readingCache: [Artwork.ID: TretyakovCollection.Reading] = [:]
+
+    func reading(for artwork: Artwork) async throws -> TretyakovCollection.Reading? {
+        if let cached = readingCache[artwork.id] { return cached }
+        let result = try await TretyakovCollection().reading(for: artwork)
+        try Task.checkCancellation()
+        if let result { readingCache[artwork.id] = result }
+        return result
+    }
+
     var translationCandidates: [Artwork] {
         let adjacent = [index, index + 1, index - 1].compactMap {
             artworks.indices.contains($0) ? artworks[$0] : nil
         }
         let priority = Set(adjacent.map(\.id))
-        return (adjacent + artworks.filter { !priority.contains($0.id) }).filter { $0.source != .tretyakov && $0.translation == nil }
+        return (adjacent + artworks.filter { !priority.contains($0.id) }).filter { $0.needsRussianTranslation }
     }
 
     func apply(_ translation: ArtworkTranslation, to id: String) throws {

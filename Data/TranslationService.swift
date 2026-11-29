@@ -22,14 +22,18 @@ struct TranslationService {
             "A Sunday on La Grande Jatte — 1884": "Воскресный день на острове Гранд-Жатт — 1884"
         ]
         let title: String
-        if let known = titles[artwork.originalTitle] {
+        if !artwork.needsTitleTranslation {
+            title = artwork.originalTitle
+        } else if let known = titles[artwork.originalTitle] {
             title = known
         } else {
             let translated = try await translate(artwork.originalTitle, using: session)
             let singleParagraph = translated.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             title = singleParagraph.isEmpty ? artwork.originalTitle : singleParagraph
         }
-        let annotation = try await translate(artwork.originalDescription, using: session)
+        let annotation = artwork.needsAnnotationTranslation
+            ? try await translate(artwork.originalDescription, using: session)
+            : artwork.originalDescription
         try Task.checkCancellation()
         return ArtworkTranslation(
             title: title, annotation: annotation, sourceTitle: artwork.originalTitle,
@@ -51,7 +55,7 @@ struct GalleryTranslation: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbar {
-                if model.current?.translation == nil, model.current != nil, status == .supported || failed {
+                if model.current?.needsRussianTranslation == true, status == .supported || failed {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(failed ? "Повторить перевод" : "Загрузить перевод", systemImage: "translate") {
                             failed = false
@@ -63,10 +67,10 @@ struct GalleryTranslation: ViewModifier {
             }
             .task {
                 status = await service.availability()
-                if status == .installed { begin() }
+                beginIfNeeded()
             }
             .onChange(of: model.artworks.count) { _, _ in
-                if status == .installed, !failed, !model.translationCandidates.isEmpty { begin() }
+                beginIfNeeded()
             }
             .translationTask(configuration) { session in
                 let activeRun = runID
@@ -88,6 +92,14 @@ struct GalleryTranslation: ViewModifier {
                     if !Task.isCancelled, activeRun == runID { failed = true }
                 }
             }
+    }
+
+    private func beginIfNeeded() {
+        guard !failed, !model.translationCandidates.isEmpty else { return }
+        if status == .installed ||
+            (status == .supported && configuration == nil && model.translationCandidates.contains { $0.source == .tretyakov }) {
+            begin()
+        }
     }
 
     private func begin() {

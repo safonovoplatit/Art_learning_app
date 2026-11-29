@@ -104,6 +104,141 @@ final class GalleryTests: XCTestCase {
         XCTAssertEqual(work.imageURL(width: 1800).lastPathComponent, "print.jpg")
     }
 
+    func testTretyakovCatalogDecodesMuseumCardsAndPaginates() throws {
+        let first = try TretyakovCollection.decode(Self.tretyakovResponse, page: 1)
+        XCTAssertEqual(first.nextPage, 2)
+        XCTAssertEqual(first.artworks.map(\.id), ["tretyakov:8470", "tretyakov:8395"])
+        let work = try XCTUnwrap(first.artworks.first)
+        XCTAssertEqual(work.originalTitle, "Московский трактир")
+        XCTAssertEqual(work.originalArtist, "Борис Кустодиев")
+        XCTAssertEqual(work.genre, "бытовой жанр")
+        XCTAssertEqual(work.sourceURL.absoluteString, "https://my.tretyakov.ru/app/masterpiece/8470")
+        XCTAssertEqual(work.imageURL(width: 843).lastPathComponent, "preview.jpg")
+        XCTAssertEqual(work.imageURL(width: 1800).lastPathComponent, "large.jpg")
+        XCTAssertEqual(work.fallbackImageURL(width: 1800), work.imageBase)
+        XCTAssertNil(work.creationDate)
+        XCTAssertNil(first.artworks.last?.originalArtist)
+        XCTAssertEqual(first.artworks.last?.imageBase.lastPathComponent, "swan.jpg")
+        XCTAssertEqual(first.artworks.last?.creationDate, "1900")
+        XCTAssertNil(try TretyakovCollection.decode(Self.tretyakovResponse, page: 2).nextPage)
+        XCTAssertThrowsError(try TretyakovCollection.decode(Data(#"{"status":false,"data":null}"#.utf8), page: 1))
+    }
+
+    func testTretyakovLoadsFullMuseumReadingForCatalogArtwork() async throws {
+        let catalog = try TretyakovCollection.decode(Self.tretyakovResponse, page: 1)
+        let work = try XCTUnwrap(catalog.artworks.first)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [TretyakovDetailProtocol.self]
+        let collection = TretyakovCollection(session: URLSession(configuration: configuration))
+
+        let loaded = try await collection.reading(for: work)
+        let reading = try XCTUnwrap(loaded)
+        XCTAssertEqual(reading.id, work.id)
+        XCTAssertEqual(reading.kind, .museum)
+        XCTAssertEqual(reading.source, work.sourceURL)
+        XCTAssertEqual(reading.text, "Первый абзац & детали.\n\nВторой абзац.\n\nПоследний абзац.")
+
+        XCTAssertThrowsError(try TretyakovCollection.decodeDescription(TretyakovDetailProtocol.response, id: 8395))
+        let empty = Data(#"{"status":true,"data":{"id":8470,"description":"<p>&nbsp;</p>"}}"#.utf8)
+        XCTAssertNil(try TretyakovCollection.decodeDescription(empty, id: 8470))
+    }
+
+    func testTretyakovCatalogRestartsLegacyCursorAndPreservesFavoriteFolders() async throws {
+        let official = try TretyakovCollection.decode(Self.tretyakovResponse, page: 1)
+        let work = try XCTUnwrap(official.artworks.first)
+        let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self, StoredFavoriteFolder.self,
+                                           StoredFavoriteFolderArtwork.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = ModelContext(container)
+        let legacy = StoredGallery()
+        legacy.key = "gallery.tretyakov"
+        legacy.currentID = work.id
+        legacy.nextPage = 7
+        context.insert(legacy)
+        let oldWork = StoredArtwork(id: work.id, payload: try JSONEncoder().encode(work), order: 0)
+        oldWork.savedAt = .now
+        context.insert(oldWork)
+        let folder = StoredFavoriteFolder(name: "Живопись", emoji: "🎨")
+        context.insert(folder)
+        context.insert(StoredFavoriteFolderArtwork(folderID: folder.id, artworkID: work.id))
+        try context.save()
+
+        let provider = StubProvider(result: .success(official))
+        let store = GalleryStore(container: container, provider: provider, source: .tretyakov)
+        let migrated = try store.restore()
+        XCTAssertEqual(migrated.nextPage, 1)
+        XCTAssertTrue(migrated.artworks.isEmpty)
+        XCTAssertEqual(migrated.currentID, work.id)
+        XCTAssertEqual(migrated.favorites.map(\.id), [work.id])
+        XCTAssertEqual(migrated.favoriteFolders.first?.artworkIDs, Set([work.id]))
+
+        _ = try await store.load(page: 1, knownIDs: [])
+        let restored = try GalleryStore(container: container, provider: provider, source: .tretyakov).restore()
+        XCTAssertEqual(restored.nextPage, 2)
+        XCTAssertEqual(restored.artworks.map(\.id), official.artworks.map(\.id))
+        XCTAssertEqual(restored.favorites.map(\.id), [work.id])
+    }
+
+    func testTretyakovResumesAtTheSameOffsetAfterChangingPageSize() throws {
+        let page = try TretyakovCollection.decode(Self.tretyakovResponse, page: 1)
+        let work = try XCTUnwrap(page.artworks.first)
+        let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self, StoredFavoriteFolder.self,
+                                           StoredFavoriteFolderArtwork.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let previous = StoredGallery()
+        previous.key = "gallery.tretyakov.catalog"
+        previous.nextPage = 3
+        previous.currentID = work.id
+        context.insert(previous)
+        context.insert(StoredArtwork(id: work.id, payload: try JSONEncoder().encode(work), order: 0))
+        try context.save()
+
+        let store = GalleryStore(container: container, provider: StubProvider(result: .success(page)), source: .tretyakov)
+        let snapshot = try store.restore()
+        XCTAssertEqual(snapshot.nextPage, 19)
+        XCTAssertEqual(snapshot.currentID, work.id)
+        XCTAssertEqual(snapshot.artworks.map(\.id), [work.id])
+        XCTAssertEqual(try store.restore().nextPage, 19)
+    }
+
+    func testTretyakovPreloadsPreviewsInPairsAndRefillsTheBuffer() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ImageFallbackProtocol.self]
+        let images = ImagePipeline(session: URLSession(configuration: configuration), cacheDirectory: directory)
+        let container = try ModelContainer(for: StoredArtwork.self, StoredGallery.self, StoredFavoriteFolder.self,
+                                           StoredFavoriteFolderArtwork.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let provider = TretyakovPairProvider(cacheDirectory: directory)
+        let store = GalleryStore(container: container, provider: provider, source: .tretyakov)
+        let model = GalleryModel(repository: store, images: images, shuffleArtworks: false, source: .tretyakov)
+        model.restore()
+
+        await model.load()
+
+        XCTAssertEqual(model.artworks.map(\.id), (1...8).map { "tretyakov:\($0)" })
+        XCTAssertEqual(model.nextPage, 5)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 8)
+        model.select(2)
+        await model.load()
+        XCTAssertEqual(model.current?.id, "tretyakov:3")
+        XCTAssertEqual(model.artworks.count, 10)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 10)
+    }
+
+    private static let tretyakovResponse = Data("""
+    {"status":true,"data":{"pageCount":2,"items":[
+      {"id":8470,"name":"Московский трактир","author":[{"name":"Кустодиев Борис","nameRaw":"Борис Кустодиев"}],
+       "style":[{"name":"бытовой жанр"}],"picture":["https://cdn.tretyakov.ru/preview.jpg"],
+       "pictureBig":["https://cdn.tretyakov.ru/large.jpg"]},
+      {"id":8395,"name":"Царевна-Лебедь","author":null,"style":null,"picture":[],
+       "pictureThumb":["https://cdn.tretyakov.ru/swan.jpg"]},
+      {"id":12,"name":"Без изображения","picture":[]}
+    ]}}
+    """.utf8)
+
     func testHarvardFiltersImagePermissionsAndPaginates() throws {
         let response = Data("""
         {"info":{"pages":2},"records":[
@@ -251,6 +386,52 @@ private struct StubProvider: MuseumAPIProvider {
     let result: Result<ArtworkPage, URLError>
     func page(_ number: Int) async throws -> ArtworkPage { try result.get() }
 }
+
+private final class TretyakovDetailProtocol: URLProtocol {
+    static let response = Data(#"{"status":true,"data":{"id":8470,"description":"<p>Первый <em>абзац</em> &amp; детали.</p><script>ignored</script>Второй абзац.\r\nПоследний абзац."}}"#.utf8)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.host == "my.tretyakov.ru",
+              components.path == "/api/v1/gallery/getById/",
+              Set(components.queryItems ?? []) == [
+                URLQueryItem(name: "id", value: "8470"), URLQueryItem(name: "lang", value: "ru")
+              ] else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.response)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private struct TretyakovPairProvider: MuseumAPIProvider {
+    let cacheDirectory: URL
+
+    func page(_ number: Int) async throws -> ArtworkPage {
+        let previews = (try? FileManager.default.contentsOfDirectory(atPath: cacheDirectory.path)) ?? []
+        let offset = (number - 1) * 2
+        XCTAssertEqual(previews.count, offset)
+        let artworks = (offset + 1...offset + 2).map { id in
+            Artwork(id: "tretyakov:\(id)", source: .tretyakov, originalTitle: "Картина \(id)",
+                    originalArtist: nil, originalDescription: "", creationDate: nil, museumName: nil, city: nil,
+                    country: nil, imageBase: URL(string: "https://fixture.invalid/\(id)/print.jpg")!,
+                    sourceURL: URL(string: "https://fixture.invalid/\(id)")!, imageRights: "", credit: nil,
+                    retrievedAt: .now)
+        }
+        return ArtworkPage(artworks: artworks, nextPage: number + 1, restrictedIDs: [])
+    }
+}
+
 private final class ImageFallbackProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

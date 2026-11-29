@@ -284,13 +284,51 @@ private struct ArtworkMatchingView: View {
     let artworks: [Artwork]
     let images: ImagePipeline
     var onComplete: ((Bool) -> Void)? = nil
-    @State private var madeMistake = false
+    var onMismatch: ((Artwork, String) -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var mistakeCount = 0
+    @State private var roundNumber = 0
     @State private var deck: [Artwork] = []
     @State private var paintings: [Artwork] = []
     @State private var titles: [Artwork] = []
     @State private var selected: Artwork.ID?
     @State private var matched = Set<Artwork.ID>()
-    @State private var retry = false
+    @State private var selectedTitle: Artwork.ID?
+    @State private var wrongPainting: Artwork.ID?
+    @State private var wrongTitle: Artwork.ID?
+    private let initialInstruction: LocalizedStringKey = "Выберите картину и её название в любом порядке."
+
+    private enum TileState: Equatable {
+        case available, selected, matched, incorrect
+
+        var symbol: String {
+            switch self {
+            case .available: "circle"
+            case .selected: "circle.inset.filled"
+            case .matched: "checkmark.circle.fill"
+            case .incorrect: "xmark.circle.fill"
+            }
+        }
+
+        var tint: Color {
+            switch self {
+            case .available: Color(uiColor: .tertiaryLabel)
+            case .selected: .accentColor
+            case .matched: .green
+            case .incorrect: .red
+            }
+        }
+
+        var accessibilityValue: Text {
+            switch self {
+            case .available: Text("")
+            case .selected: Text("Выбрано")
+            case .matched: Text("Пара найдена")
+            case .incorrect: Text("Попробуйте ещё раз")
+            }
+        }
+    }
 
     static func isAvailable(in artworks: [Artwork]) -> Bool {
         var seen = Set<String>()
@@ -304,75 +342,253 @@ private struct ArtworkMatchingView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if onComplete != nil {
-                    Text("Чтобы получить балл, соберите все четыре пары без ошибок.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                Text("Выберите картину, затем её название.")
-                    .font(.system(.headline, design: .serif).weight(.semibold))
-                Text("Найдено пар: \(matched.count) из 4")
-                ForEach(paintings.indices, id: \.self) { index in
-                    let painting = paintings[index]
-                    let title = titles[index]
-                    HStack(spacing: 12) {
-                        Button {
-                            selected = painting.id
-                            retry = false
-                        } label: {
-                            ArtworkImage(artwork: painting, width: 843, pipeline: images)
-                                .id(painting.id)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 108)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .strokeBorder(selected == painting.id ? Color.accentColor : .clear, lineWidth: 3)
-                                }
-                                .overlay(alignment: .topTrailing) {
-                                    if matched.contains(painting.id) {
-                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, .green)
-                                    }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Картина \(index + 1)")
-                        .accessibilityAddTraits(selected == painting.id ? .isSelected : [])
-                        .disabled(matched.contains(painting.id))
+        VStack(spacing: 0) {
+            progressHeader
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+                .background(Color(uiColor: .secondarySystemGroupedBackground))
+            Divider()
 
-                        Button {
-                            if selected == title.id {
-                                matched.insert(title.id)
-                                selected = nil
-                                retry = false
-                                if matched.count == 4 { onComplete?(!madeMistake) }
-                            } else {
-                                madeMistake = true
-                                retry = true
+            ScrollView {
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        stackedBoard
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .top, spacing: 22) {
+                                paintingGrid
+                                titleList
                             }
-                        } label: {
-                            Text(title.title)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .fixedSize(horizontal: false, vertical: true)
+                            .frame(minWidth: 620)
+                            stackedBoard
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(selected == nil || matched.contains(title.id))
-                        .opacity(matched.contains(title.id) ? 0.5 : 1)
                     }
                 }
-                if retry { Text("Попробуйте другое название.").foregroundStyle(.secondary) }
-                if matched.count == 4 && onComplete == nil {
-                    Button("Следующее задание", action: nextRound).buttonStyle(.borderedProminent)
+                .padding(20)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
+            }
+            .id(roundNumber)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if roundComplete {
+                    completionButton
                 }
             }
-            .padding()
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
         }
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .navigationTitle("Найдите пары")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if paintings.isEmpty { nextRound() } }
+        .sensoryFeedback(.success, trigger: matched.count) { previous, current in current > previous }
+        .sensoryFeedback(.error, trigger: mistakeCount) { previous, current in current > previous }
+    }
+
+    private var roundComplete: Bool { !paintings.isEmpty && matched.count == paintings.count }
+
+    private var progressHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("Собрано пар").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    progressCount
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Собрано пар").font(.subheadline.weight(.semibold))
+                    progressCount
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("matching-progress")
+
+            HStack(spacing: 5) {
+                ForEach(paintings.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(index < matched.count ? Color.green : Color(uiColor: .tertiarySystemFill))
+                        .frame(height: 4)
+                }
+            }
+            .accessibilityHidden(true)
+
+            ZStack(alignment: .topLeading) {
+                Text(initialInstruction)
+                    .hidden()
+                    .accessibilityHidden(true)
+                Text(instruction)
+                    .accessibilityIdentifier("matching-instruction")
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            if onComplete != nil && !roundComplete {
+                Text("Соберите все пары без ошибок, чтобы получить балл.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var progressCount: some View {
+        Text("\(matched.count) из \(paintings.count)")
+            .font(.subheadline.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+    }
+
+    private var instruction: LocalizedStringKey {
+        if roundComplete { return "Все пары найдены!" }
+        if wrongPainting != nil { return "Попробуйте другую пару." }
+        if selected != nil { return "Теперь выберите название." }
+        if selectedTitle != nil { return "Теперь выберите картину." }
+        return initialInstruction
+    }
+
+    private var stackedBoard: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            paintingGrid
+            titleList
+        }
+    }
+
+    private var paintingGrid: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Картины").font(.headline).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible())], spacing: 9) {
+                ForEach(Array(paintings.enumerated()), id: \.element.id) { index, painting in
+                    let state = tileState(for: painting.id, selection: selected, mistake: wrongPainting)
+                    Button {
+                        choose(painting.id, isTitle: false)
+                    } label: {
+                        ArtworkImage(artwork: painting, width: 843, pipeline: images)
+                            .accessibilityHidden(true)
+                            .frame(height: 90)
+                            .padding(8)
+                            .background(Color(uiColor: .tertiarySystemFill), in: .rect(cornerRadius: 10))
+                            .padding(5)
+                            .modifier(TileSurface(state: state, animate: !reduceMotion))
+                            .overlay(alignment: .topTrailing) {
+                                if state != .available {
+                                    Image(systemName: state.symbol)
+                                        .font(.body.weight(.semibold))
+                                        .foregroundStyle(state.tint)
+                                        .padding(5)
+                                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .circle)
+                                        .padding(6)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(state == .matched)
+                    .accessibilityLabel("Картина \(index + 1)")
+                    .accessibilityValue(state.accessibilityValue)
+                    .accessibilityAddTraits(state == .selected ? .isSelected : [])
+                    .accessibilityIdentifier("matching-painting-\(painting.id)")
+                }
+            }
+        }
+    }
+
+    private var titleList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Названия").font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(titles) { title in
+                let state = tileState(for: title.id, selection: selectedTitle, mistake: wrongTitle)
+                Button {
+                    choose(title.id, isTitle: true)
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(title.title)
+                            .font(.system(.body, design: .serif).weight(.semibold))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: state.symbol)
+                            .foregroundStyle(state.tint)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .frame(minHeight: 46)
+                    .modifier(TileSurface(state: state, animate: !reduceMotion))
+                }
+                .buttonStyle(.plain)
+                .disabled(state == .matched)
+                .accessibilityValue(state.accessibilityValue)
+                .accessibilityAddTraits(state == .selected ? .isSelected : [])
+                .accessibilityIdentifier("matching-title-\(title.id)")
+            }
+        }
+    }
+
+    private var completionButton: some View {
+        Button {
+            if let onComplete { onComplete(mistakeCount == 0) } else { nextRound() }
+        } label: {
+            Label(onComplete == nil ? "Новый раунд" : "Дальше", systemImage: "arrow.right")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 30)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 14))
+        .accessibilityIdentifier("matching-continue")
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+
+    private func tileState(for id: Artwork.ID, selection: Artwork.ID?, mistake: Artwork.ID?) -> TileState {
+        if matched.contains(id) { return .matched }
+        if mistake == id { return .incorrect }
+        if selection == id { return .selected }
+        return .available
+    }
+
+    private struct TileSurface: ViewModifier {
+        let state: TileState
+        let animate: Bool
+
+        func body(content: Content) -> some View {
+            let shape = RoundedRectangle(cornerRadius: 14)
+            content
+                .background {
+                    shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .overlay { shape.fill(state.tint.opacity(state == .available ? 0 : 0.12)) }
+                }
+                .overlay {
+                    shape.strokeBorder(state.tint.opacity(state == .available ? 0.25 : 0.85),
+                                       lineWidth: state == .available ? 1 : 2)
+                        .allowsHitTesting(false)
+                }
+                .contentShape(shape)
+                .animation(animate ? .easeInOut(duration: 0.18) : nil, value: state)
+        }
+    }
+
+    private func choose(_ id: Artwork.ID, isTitle: Bool) {
+        wrongPainting = nil
+        wrongTitle = nil
+        if isTitle { selectedTitle = selectedTitle == id ? nil : id }
+        else { selected = selected == id ? nil : id }
+        guard let painting = selected, let title = selectedTitle else { return }
+        if painting == title {
+            matched.insert(painting)
+        } else {
+            wrongPainting = painting
+            wrongTitle = title
+            mistakeCount += 1
+            if let work = paintings.first(where: { $0.id == painting }),
+               let answer = titles.first(where: { $0.id == title }) {
+                onMismatch?(work, answer.title)
+            }
+        }
+        selected = nil
+        selectedTitle = nil
     }
 
     private func nextRound() {
@@ -390,12 +606,15 @@ private struct ArtworkMatchingView: View {
                 round.append(artwork)
             }
         }
-        madeMistake = false
+        mistakeCount = 0
+        roundNumber += 1
         paintings = round
         titles = round.shuffled()
         matched.removeAll()
         selected = nil
-        retry = false
+        selectedTitle = nil
+        wrongPainting = nil
+        wrongTitle = nil
     }
 }
 
@@ -407,6 +626,14 @@ private struct MixedPracticeView: View {
 
     let artworks: [Artwork]
     let images: ImagePipeline
+    private struct Mistake: Identifiable {
+        let id = UUID()
+        let work: Artwork
+        let detail: String
+    }
+    @State private var mistakes: [Mistake] = []
+    @State private var quizChoice: String?
+    @State private var showMistakes = false
     @State private var exercises: [Exercise] = []
     @State private var index = 0
     @State private var score = 0
@@ -429,8 +656,27 @@ private struct MixedPracticeView: View {
                         Text("Время: \(elapsed.formatted(.time(pattern: .minuteSecond)))")
                     }
                 } actions: {
+                    if !mistakes.isEmpty {
+                        Button("Посмотреть ошибки") { showMistakes = true }
+                    }
                     Button("Пройти ещё раз", action: begin).buttonStyle(.borderedProminent)
                 }
+            }
+        }
+        .sheet(isPresented: $showMistakes) {
+            NavigationStack {
+                List(mistakes) { mistake in
+                    HStack {
+                        ArtworkImage(artwork: mistake.work, width: 600, pipeline: images)
+                            .frame(width: 80, height: 80)
+                        VStack(alignment: .leading) {
+                            Text(mistake.work.title).font(.headline)
+                            Text(mistake.detail)
+                        }
+                    }
+                }
+                .navigationTitle("Разбор ошибок")
+                .toolbar { Button("Готово") { showMistakes = false } }
             }
         }
         .navigationTitle("Смешанное занятие")
@@ -442,15 +688,21 @@ private struct MixedPracticeView: View {
     private func exerciseView(_ exercise: Exercise, position: Int) -> some View {
         let grade: (Bool) -> Void = { correct in
             guard index == position else { return }
+            quizChoice = nil
             if correct { score += 1 }
             index += 1
             if index == exercises.count { elapsed = start.duration(to: .now) }
         }
         switch exercise {
         case .card(let artwork):
-            ArtworkFlashcardsView(artworks: [artwork], images: images, onGrade: grade)
+            ArtworkFlashcardsView(artworks: [artwork], images: images, onGrade: { correct in
+                if !correct { mistakes.append(Mistake(work: artwork, detail: artwork.author)) }
+                grade(correct)
+            })
         case .pairs:
-            ArtworkMatchingView(artworks: artworks, images: images, onComplete: grade)
+            ArtworkMatchingView(artworks: artworks, images: images, onComplete: grade, onMismatch: { work, choice in
+                mistakes.append(Mistake(work: work, detail: "Выбрано: " + choice))
+            })
         case .quiz(let question):
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -458,10 +710,20 @@ private struct MixedPracticeView: View {
                     ArtworkImage(artwork: question.artwork, width: 843, pipeline: images)
                         .frame(height: 240)
                     ForEach(question.options, id: \.self) { option in
-                        Button { grade(option == question.answer) } label: {
+                        Button { quizChoice = option } label: {
                             Text(option).frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
+                        .disabled(quizChoice != nil)
+                    }
+                    if let choice = quizChoice {
+                        Text(choice == question.answer ? "Верно!" : "Ваш ответ: \(choice)\nПравильный ответ: \(question.answer)")
+                        Button("Дальше") {
+                            if choice != question.answer {
+                                mistakes.append(Mistake(work: question.artwork, detail: "Ваш ответ: \(choice)\nПравильный ответ: \(question.answer)"))
+                            }
+                            grade(choice == question.answer)
+                        }.buttonStyle(.borderedProminent)
                     }
                 }
                 .padding().frame(maxWidth: 640)
@@ -485,6 +747,8 @@ private struct MixedPracticeView: View {
         }
         index = 0
         score = 0
+        mistakes.removeAll()
+        quizChoice = nil
         elapsed = .zero
         start = .now
     }

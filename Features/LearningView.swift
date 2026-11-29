@@ -340,10 +340,15 @@ private struct LearningReader: View {
                     SmarthistoryPage(document: document, russianTitle: article.title,
                                      format: article.format, images: images,
                                      russian: mode == .russian)
+                    footer
                 } else {
-                    ContentUnavailableView("Материал недоступен", systemImage: "doc.text")
+                    ContentUnavailableView {
+                        Label("Материал недоступен", systemImage: "doc.text")
+                    } actions: {
+                        Link("Открыть оригинал", destination: article.original)
+                        if let next { Button("Следующий материал") { openNext(next.id) } }
+                    }
                 }
-                footer
             }
             .frame(maxWidth: 620, alignment: .leading)
             .padding(.horizontal, 24)

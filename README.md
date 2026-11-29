@@ -1,6 +1,6 @@
 # App for learning arts
 
-Native art gallery app for IOS 26 and higher. Allows you to read about artworks in real time. Based on open API of Cleveland museum of art 
+Native art gallery app for iOS 26 and later with collections from the Tretyakov Gallery, Cleveland Museum of Art, and Harvard Art Museums.
 
 Build and Run
 1. Open ArtGallery.xcodeproj from the source directory. This standalone project contains the app and test targets.
@@ -15,7 +15,7 @@ xcodebuild -project ArtGallery.xcodeproj -scheme ArtGallery \
 
 
 Museum Collections
-The gallery defaults to Cleveland Museum of Art Open Access and serves CC0 images from its CDN. To enable Harvard Art Museums in the Museum menu, add HARVARD_API_KEY = your-key to Config/HarvardKey.local.xcconfig, which Git ignores. The key is embedded in the built app’s Info.plist, so public distribution requires a server-side proxy to protect it. Cleveland Open Access API
+The gallery opens the Tretyakov Gallery by default. Its Russian-language catalog loads two works at a time from `my.tretyakov.ru` without an API key. The app preloads previews from `cdn.tretyakov.ru` before adding each pair to the feed and keeps several cards ready ahead of the reader. The Museum menu also offers Cleveland Museum of Art Open Access, which serves CC0 images from its CDN. To enable Harvard Art Museums in the Museum menu, add HARVARD_API_KEY = your-key to Config/HarvardKey.local.xcconfig, which Git ignores. The key is embedded in the built app’s Info.plist, so public distribution requires a server-side proxy to protect it.
 
 Harvard metadata expires after two weeks and is purged when the gallery restores. Harvard images stay off disk. Cards show the museum link, credit line, and image rights. Rights are checked on API responses, and cached records retain their last known status until refreshed. If Harvard’s image server returns HTTP 403, users can switch to Cleveland. Harvard API documentation
 Architecture and Storage
@@ -38,7 +38,9 @@ Use a physical iPhone to verify Apple Translation packs and translation quality.
 
 ## Музейные коллекции
 
-По умолчанию лента открывает Cleveland Museum of Art Open Access. Меню «Музей» позволяет переключиться на Harvard Art Museums при наличии ключа. Кливленд отображает свои работы и изображения CC0 из музейного CDN. [Cleveland Museum of Art Open Access](https://www.clevelandart.org/open-access-api). Для локальной сборки добавьте `HARVARD_API_KEY = ваш-ключ` в `Config/HarvardKey.local.xcconfig`. Файл исключён из Git. Значение попадает в Info.plist собранного приложения, поэтому для публичного распространения нужен серверный посредник для защиты ключа. Сборка без ключа открывает Кливленд.
+По умолчанию приложение открывает Третьяковскую галерею. Русскоязычный каталог загружается по два произведения с `my.tretyakov.ru` без API-ключа. Приложение заранее загружает изображения с `cdn.tretyakov.ru` и пополняет запас карточек по мере просмотра ленты. [API каталога Третьяковской галереи](https://my.tretyakov.ru/api/v1/gallery/get/?pageNum=1&pageSize=2&sort=&order=&lang=ru)
+
+В меню «Музей» доступны Кливлендский музей искусства и Harvard Art Museums при наличии ключа. Кливленд отображает работы и изображения CC0 из музейного CDN. Для локальной сборки с Harvard добавьте `HARVARD_API_KEY = ваш-ключ` в `Config/HarvardKey.local.xcconfig`. Файл исключён из Git. Значение попадает в Info.plist собранного приложения, поэтому для публичного распространения нужен серверный посредник для защиты ключа. [Cleveland Museum of Art Open Access](https://www.clevelandart.org/open-access-api)
 
 Репозиторий хранит отдельные позиции и страницы для каждого музея. Harvard API разрешает хранить возвращённый контент до двух недель. При восстановлении галереи просроченные записи Harvard удаляются. Изображения Harvard не сохраняются на диск. Карточки показывают права на изображение и ссылку на страницу музея. [Документация Harvard Art Museums API](https://github.com/harvardartmuseums/api-docs).
 

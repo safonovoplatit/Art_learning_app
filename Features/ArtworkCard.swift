@@ -1,4 +1,5 @@
 import SwiftUI
+@preconcurrency import Translation
 
 struct ArtworkCard: View {
     let artwork: Artwork
@@ -6,12 +7,21 @@ struct ArtworkCard: View {
     let imageHeight: CGFloat
     let model: GalleryModel
     var switchCollection: (() -> Void)?
+    var showsImageProgress = true
     let showImage: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var scrollSpace
     @State private var reading: TretyakovCollection.Reading?
+    @State private var readingLoading = false
+    @State private var readingFailed = false
+    @State private var readingRetry = 0
     @State private var favoriteFeedback = 0
+
+    private struct ReadingRequest: Hashable {
+        let id: Artwork.ID
+        let retry: Int
+    }
 
     private let panelOverlap: CGFloat = 24
     private let horizontalPadding: CGFloat = 22
@@ -26,10 +36,20 @@ struct ArtworkCard: View {
             }
         }
         .background(Color(uiColor: .systemBackground))
-        .task(id: artwork.id) {
+        .task(id: ReadingRequest(id: artwork.id, retry: readingRetry)) {
             reading = nil
-            let result = try? await TretyakovCollection().reading(for: artwork)
-            if !Task.isCancelled { reading = result }
+            readingFailed = false
+            readingLoading = false
+            guard artwork.source == .tretyakov,
+                  artwork.id != "tretyakov:Q11824935" else { return }
+            readingLoading = true
+            defer { readingLoading = false }
+            do {
+                let result = try await model.reading(for: artwork)
+                if !Task.isCancelled { reading = result }
+            } catch {
+                if !Task.isCancelled { readingFailed = true }
+            }
         }
         .sensoryFeedback(.success, trigger: favoriteFeedback)
     }
@@ -111,21 +131,41 @@ struct ArtworkCard: View {
             .foregroundStyle(.secondary)
 
             let article = reading.flatMap { $0.id == artwork.id ? $0 : nil }
-            Text(article?.text ?? TretyakovCollection.galleryNote(for: artwork))
-                .fixedSize(horizontal: false, vertical: true)
-                .font(.body)
-                .lineSpacing(5)
-
+            let note = TretyakovCollection.galleryNote(for: artwork)
+            let shortOriginal = artwork.originalDescription.split(whereSeparator: \.isWhitespace).count < 7
+            let artistContext = article?.kind == .artistWikipedia
+            let showFullReading = !artistContext && (shortOriginal || note == TretyakovCollection.collectionNote(for: artwork) || note.isEmpty || article?.kind == .museum)
+            if !note.isEmpty || article != nil || artwork.source == .tretyakov {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("О картине").font(.headline)
+                    if let article, showFullReading {
+                        TretyakovReadingText(reading: article).id(article.id)
+                    } else if !note.isEmpty {
+                        Text(note).fixedSize(horizontal: false, vertical: true).lineSpacing(5)
+                    } else if !readingLoading && !readingFailed {
+                        Text("Подробная аннотация пока отсутствует в доступных источниках.")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let article, artistContext {
+                        Text("О художнике").font(.headline)
+                        TretyakovReadingText(reading: article).id(article.id)
+                    } else if let article, !showFullReading {
+                        DisclosureGroup(article.kind == .wikipedia ? "Подробнее о картине" : "Сведения о произведении") {
+                            TretyakovReadingText(reading: article).id(article.id)
+                        }
+                    }
+                    if readingLoading, artwork.id.hasPrefix("tretyakov:Q") {
+                        ProgressView("Загружаем аннотацию…").font(.subheadline)
+                    }
+                    if readingFailed {
+                        Button("Повторить загрузку аннотации") { readingRetry += 1 }
+                            .font(.subheadline)
+                    }
+                }
+            }
             if artwork.id == "tretyakov:Q11824935" {
                 Link("О портрете · Третьяковская галерея", destination: URL(string: "https://my.tretyakov.ru/app/masterpiece/20705")!)
                     .font(.caption)
-            }
-            if let article {
-                HStack {
-                    Link("Фрагмент статьи · Википедия", destination: article.source)
-                    Link("CC BY-SA 4.0", destination: URL(string: "https://creativecommons.org/licenses/by-sa/4.0/")!)
-                }
-                .font(.caption)
             }
             Divider()
             VStack(alignment: .leading, spacing: 6) {
@@ -133,6 +173,16 @@ struct ArtworkCard: View {
                     Label("Страница произведения", systemImage: "arrow.up.right")
                         .font(.subheadline.weight(.medium))
                         .frame(minHeight: 44, alignment: .leading)
+                }
+                if let article {
+                    HStack(spacing: 8) {
+                        Link(article.kind == .museum ? "Источник аннотации: Третьяковская галерея" : (artistContext ? "О художнике: Википедия" : "Источник аннотации: Википедия"),
+                             destination: article.source)
+                        if article.kind != .museum {
+                            Link("CC BY-SA 4.0", destination: URL(string: "https://creativecommons.org/licenses/by-sa/4.0/")!)
+                        }
+                    }
+                    .font(.caption2)
                 }
                 Text("Изображение: \(artwork.imageRights)")
                 if let url = artwork.reproductionURL { Link("Репродукция на Wikimedia Commons", destination: url) }
@@ -198,7 +248,8 @@ struct ArtworkCard: View {
     private var artworkImage: some View {
         ArtworkImage(
             artwork: artwork, width: width, pipeline: model.images,
-            open: showImage, offline: model.offline, switchCollection: switchCollection
+            open: showImage, offline: model.offline, switchCollection: switchCollection,
+            showsLoadingIndicator: showsImageProgress
         )
     }
 
@@ -229,5 +280,44 @@ struct ArtworkCard: View {
         }
         let parts = [artwork.museumName, artwork.city, artwork.country].compactMap { $0 }
         return parts.isEmpty ? String(localized: "Местонахождение неизвестно") : parts.joined(separator: ", ")
+    }
+}
+
+
+private struct TretyakovReadingText: View {
+    let reading: TretyakovCollection.Reading
+    @State private var translated: String?
+    @State private var configuration: TranslationSession.Configuration?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(translated ?? reading.text)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .lineSpacing(5)
+            if reading.english && translated == nil {
+                Button("Перевести на русский") {
+                    if configuration == nil {
+                        configuration = .init(source: TranslationService.source, target: TranslationService.target)
+                    } else {
+                        configuration?.invalidate()
+                    }
+                }
+            }
+            if translated != nil {
+                Text("Автоматический перевод с английского").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .task {
+            if reading.english, await TranslationService().availability() == .installed {
+                configuration = .init(source: TranslationService.source, target: TranslationService.target)
+            }
+        }
+        .translationTask(configuration) { session in
+            if let result = try? await TranslationService().translate(reading.text, using: session), !Task.isCancelled {
+                translated = result
+            }
+        }
     }
 }

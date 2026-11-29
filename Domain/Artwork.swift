@@ -36,6 +36,25 @@ struct Artwork: Identifiable, Codable, Hashable, Sendable {
 
     var title: String { translation?.title ?? originalTitle }
     var annotation: String { translation?.annotation ?? originalDescription }
+    var needsTitleTranslation: Bool {
+        source != .tretyakov || Self.isLatinText(originalTitle)
+    }
+
+    var needsAnnotationTranslation: Bool {
+        !originalDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (source != .tretyakov || Self.isLatinText(originalDescription))
+    }
+
+    var needsRussianTranslation: Bool {
+        translation == nil && (needsTitleTranslation || needsAnnotationTranslation)
+    }
+
+    // Some catalog titles and older saved Wikidata records use English.
+    private static func isLatinText(_ text: String) -> Bool {
+        text.range(of: #"[A-Za-z]"#, options: .regularExpression) != nil
+            && text.range(of: #"\p{Cyrillic}"#, options: .regularExpression) == nil
+    }
+
     var translation: ArtworkTranslation?
     var largeImageURL: URL?
     var reproductionURL: URL?
@@ -61,7 +80,7 @@ struct Artwork: Identifiable, Codable, Hashable, Sendable {
     }
 
     func fallbackImageURL(width: Int) -> URL? {
-        guard source == .cleveland, let largeImageURL, largeImageURL != imageBase else { return nil }
+        guard source != .harvard, let largeImageURL, largeImageURL != imageBase else { return nil }
         return width > 960 ? imageBase : largeImageURL
     }
 

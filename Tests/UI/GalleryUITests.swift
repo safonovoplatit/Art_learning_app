@@ -156,6 +156,52 @@ final class GalleryUITests: XCTestCase {
     }
 
     @MainActor
+    func testMatchingBoardShowsFeedbackAndStartsAnotherRound() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch(extraArguments: ["--matching-fixture"])
+        let practice = app.buttons["Практика"]
+        XCTAssertTrue(practice.waitForExistence(timeout: 8))
+        practice.tap()
+
+        let exercise = app.buttons["practice-matching"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: exercise)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
+        exercise.tap()
+
+        let instructions = app.staticTexts["matching-instruction"]
+        XCTAssertTrue(instructions.waitForExistence(timeout: 5))
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "Matching board"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        let firstPainting = app.buttons["matching-painting-cleveland:2"]
+        let wrongTitle = app.buttons["matching-title-cleveland:3"]
+        let initialPaintingY = firstPainting.frame.minY
+        firstPainting.tap()
+        XCTAssertEqual(instructions.label, "Теперь выберите название.")
+        XCTAssertEqual(firstPainting.frame.minY, initialPaintingY, accuracy: 1)
+        if !wrongTitle.isHittable { app.swipeUp() }
+        wrongTitle.tap()
+        XCTAssertEqual(instructions.label, "Попробуйте другую пару.")
+
+        for id in [2, 3, 6, 8] {
+            let title = app.buttons["matching-title-cleveland:\(id)"]
+            if !title.isHittable { app.swipeUp() }
+            title.tap()
+            XCTAssertEqual(instructions.label, "Теперь выберите картину.")
+            let painting = app.buttons["matching-painting-cleveland:\(id)"]
+            if !painting.isHittable { app.swipeDown() }
+            painting.tap()
+            XCTAssertFalse(painting.isEnabled)
+        }
+        XCTAssertEqual(instructions.label, "Все пары найдены!")
+        app.buttons["matching-continue"].tap()
+        XCTAssertTrue(firstPainting.isEnabled)
+        XCTAssertEqual(instructions.label, "Выберите картину и её название в любом порядке.")
+    }
+
+    @MainActor
     func testSwipeBackAndCancelSmallDrag() {
         let app = launch()
         XCUIDevice.shared.orientation = .portrait

@@ -20,6 +20,20 @@ enum MuseumText {
     }
 
     static func plain(_ source: String?) -> String? {
+        guard let text = parsed(source, blockSeparator: " ") else { return nil }
+        let normalized = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    static func paragraphs(_ source: String?) -> String? {
+        guard let text = parsed(source, blockSeparator: "\n") else { return nil }
+        let paragraphs = text.split(whereSeparator: \.isNewline).map { line in
+            line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }.filter { !$0.isEmpty }
+        return paragraphs.isEmpty ? nil : paragraphs.joined(separator: "\n\n")
+    }
+
+    private static func parsed(_ source: String?, blockSeparator: String) -> String? {
         guard let source, !source.isEmpty else { return nil }
         let wrapped = "<html><body>\(source)</body></html>"
         let options = HTML_PARSE_RECOVER.rawValue | HTML_PARSE_NOERROR.rawValue
@@ -31,12 +45,11 @@ enum MuseumText {
         defer { xmlFreeDoc(document) }
 
         var text = ""
-        append(xmlDocGetRootElement(document), to: &text)
-        let normalized = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return normalized.isEmpty ? nil : normalized
+        append(xmlDocGetRootElement(document), to: &text, blockSeparator: blockSeparator)
+        return text
     }
 
-    private static func append(_ start: xmlNodePtr?, to output: inout String) {
+    private static func append(_ start: xmlNodePtr?, to output: inout String, blockSeparator: String) {
         var cursor = start
         while let node = cursor {
             cursor = node.pointee.next
@@ -46,9 +59,9 @@ enum MuseumText {
                 let tag = String(cString: name)
                 guard !["head", "script", "style"].contains(tag) else { continue }
                 let block = ["p", "li", "br", "div", "blockquote", "h1", "h2", "h3"].contains(tag)
-                if block { output += " " }
-                append(node.pointee.children, to: &output)
-                if block { output += " " }
+                if block { output += blockSeparator }
+                append(node.pointee.children, to: &output, blockSeparator: blockSeparator)
+                if block { output += blockSeparator }
             }
         }
     }

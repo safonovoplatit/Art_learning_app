@@ -1,8 +1,12 @@
 #if DEBUG
 import Foundation
+import UIKit
 
 struct GalleryFixture: MuseumAPIProvider {
+    var includesMatchingArtworks = false
+
     func page(_ number: Int) async throws -> ArtworkPage {
+        if includesMatchingArtworks { return matchingPage() }
         let titles = [
             "Первая картина", "Вторая картина",
             "Длинное название картины с подробным описанием пейзажа и вечернего света"
@@ -19,6 +23,21 @@ struct GalleryFixture: MuseumAPIProvider {
         }
         return ArtworkPage(artworks: works, nextPage: nil, restrictedIDs: [])
     }
+
+    private func matchingPage() -> ArtworkPage {
+        let works = [
+            (2, "Четыре всадника Апокалипсиса", "Альбрехт Дюрер"),
+            (3, "Мандала Гарбхадхату", "Неизвестный мастер"),
+            (6, "Неверие апостола Фомы", "Караваджо"),
+            (8, "Мадонна каноника ван дер Пале", "Ян ван Эйк")
+        ].map { asset, title, artist in
+            Artwork(id: "cleveland:\(asset)", source: .cleveland, originalTitle: title, originalArtist: artist,
+                    originalDescription: "", creationDate: nil, museumName: nil, city: nil, country: nil,
+                    imageBase: URL(string: "https://fixture.invalid/matching/SmarthistoryCover\(asset)")!,
+                    sourceURL: URL(string: "https://clevelandart.org")!, imageRights: "", credit: nil, retrievedAt: .now)
+        }
+        return ArtworkPage(artworks: works, nextPage: nil, restrictedIDs: [])
+    }
 }
 
 final class GalleryFixtureImage: URLProtocol {
@@ -30,6 +49,15 @@ final class GalleryFixtureImage: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        if let url = request.url, url.path.hasPrefix("/matching/"),
+           let image = UIImage(named: url.lastPathComponent)?.jpegData(compressionQuality: 0.65),
+           let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                          headerFields: ["Cache-Control": "no-store", "Content-Type": "image/jpeg"]) {
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: image)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         guard let url = request.url,
               let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
                                              headerFields: ["Cache-Control": "no-store", "Content-Type": "image/png"]),

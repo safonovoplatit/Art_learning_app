@@ -96,7 +96,7 @@ struct MyApp: App {
             if Self.isUITest {
                 let testSession = URLSessionConfiguration.ephemeral
                 testSession.protocolClasses = [GalleryFixtureImage.self]
-                provider = GalleryFixture()
+                provider = GalleryFixture(includesMatchingArtworks: ProcessInfo.processInfo.arguments.contains("--matching-fixture"))
                 source = .cleveland
                 images = ImagePipeline(session: URLSession(configuration: testSession))
             }
@@ -104,7 +104,7 @@ struct MyApp: App {
             let store = GalleryStore(container: container, provider: provider, source: source)
             learningStore = LearningStore(container: container)
             model = GalleryModel(repository: store, images: images,
-                                 shuffleArtworks: !Self.isUITest && !Self.isLiveGalleryTest)
+                                 shuffleArtworks: !Self.isUITest && !Self.isLiveGalleryTest, source: source)
             activeMuseum = selectedMuseum
             startupFailed = false
         } catch {

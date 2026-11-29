@@ -25,6 +25,7 @@ struct ContentView: View {
                                 imageHeight: max(155, min(440, geometry.size.height * 0.49)),
                                 model: model,
                                 switchCollection: museum == .cleveland ? nil : { selectMuseum(.cleveland) },
+                                showsImageProgress: !model.preloadsGalleryImages,
                                 showImage: { viewer = work }
                             )
                         }
@@ -46,6 +47,7 @@ struct ContentView: View {
             }
             .navigationTitle("Галерея")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 if !museums.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
@@ -139,19 +141,21 @@ struct ContentView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 0) {
+        let atEnd = model.index == model.artworks.count - 1
+
+        return VStack(spacing: 0) {
             Divider().padding(.horizontal, 22)
             HStack {
                 previousArrow
                 Spacer(minLength: 8)
                 Group {
-                    if model.loading && model.index == model.artworks.count - 1 {
+                    if model.loading && atEnd && !model.preloadsGalleryImages {
                         ProgressView().accessibilityLabel("Загрузка коллекции")
-                    } else if model.failure != nil && (!model.offline || model.index == model.artworks.count - 1) {
+                    } else if model.failure != nil && (atEnd || (!model.preloadsGalleryImages && !model.offline)) {
                         Button("Повторить") { Task { await model.load(retry: true) } }
                     } else if model.offline {
                         Label("Офлайн", systemImage: "wifi.slash")
-                    } else if model.index == model.artworks.count - 1 {
+                    } else if atEnd && !model.loading {
                         if model.nextPage == nil {
                             Text("Конец коллекции")
                         } else {
