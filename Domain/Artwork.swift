@@ -20,7 +20,7 @@ struct Artwork: Identifiable, Codable, Hashable, Sendable {
     let originalTitle: String
     let originalArtist: String?
     let originalDescription: String
-    let creationDate: String?
+    var creationDate: String?
     let museumName: String?
     let city: String?
     let country: String?
@@ -152,4 +152,5 @@ protocol ArtworkRepository {
     func addFavorite(_ artwork: Artwork, to folder: FavoriteFolder) throws
     func removeFavorite(_ artwork: Artwork, from folder: FavoriteFolder) throws
     func saveTranslation(_ translation: ArtworkTranslation, for id: String) throws
+    func saveCreationDate(_ date: String, for id: String) throws
 }

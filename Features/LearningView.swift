@@ -39,7 +39,6 @@ struct LearningView: View {
             .navigationBarTitleDisplayMode(.large)
         }
         .task {
-            store.loadProgress()
             if catalog == nil {
                 do {
                     catalog = try LearningCatalog.load()
@@ -60,26 +59,50 @@ struct LearningView: View {
 
     private func course(_ catalog: LearningCatalog) -> some View {
         let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return List {
-            if term.isEmpty {
-                Section {
-                    overview(catalog)
-                    if let next = catalog.nextUnread(completed: store.completedArticleIDs,
-                                                     recentlyOpened: store.recentlyOpenedArticleIDs) {
-                        NavigationLink(value: Route.reader(next.id)) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(store.recentlyOpenedArticleIDs.contains(next.id) ||
-                                     catalog.articles.contains { store.completedArticleIDs.contains($0.id) }
-                                     ? "Продолжить" : "Начать обучение")
-                                    .font(.headline)
-                                Text(next.title).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 5)
-                        }
-                        .accessibilityIdentifier("learning-resume")
+        return GeometryReader { geometry in
+            if let fold = DisplayFold(in: geometry) {
+                FoldPanes(fold: fold, size: geometry.size, gutterBackground: Color(uiColor: .systemGroupedBackground)) {
+                    List {
+                        courseIntroduction(catalog)
                     }
+                    .listStyle(.insetGrouped)
+                } second: {
+                    topicList(catalog, term: term, includesIntroduction: false)
                 }
+                .modifier(GroupedFoldBackground())
+            } else {
+                topicList(catalog, term: term, includesIntroduction: true)
+            }
+        }
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Поиск по материалам")
+    }
 
+    private func courseIntroduction(_ catalog: LearningCatalog) -> some View {
+        Section {
+            LearningStreakRow(store: store)
+            overview(catalog)
+            if let next = catalog.nextUnread(completed: store.completedArticleIDs,
+                                             recentlyOpened: store.recentlyOpenedArticleIDs) {
+                NavigationLink(value: Route.reader(next.id)) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(store.recentlyOpenedArticleIDs.contains(next.id) ||
+                             catalog.articles.contains { store.completedArticleIDs.contains($0.id) }
+                             ? "Продолжить" : "Начать обучение")
+                            .font(.headline)
+                        Text(next.title).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 5)
+                }
+                .accessibilityIdentifier("learning-resume")
+            }
+        }
+    }
+
+    private func topicList(_ catalog: LearningCatalog, term: String, includesIntroduction: Bool) -> some View {
+        List {
+            if term.isEmpty {
+                if includesIntroduction { courseIntroduction(catalog) }
                 Section("Темы") {
                     ForEach(catalog.topics) { topic in
                         NavigationLink(value: Route.topic(topic.id)) {
@@ -87,7 +110,6 @@ struct LearningView: View {
                         }
                     }
                 }
-
             } else {
                 ForEach(catalog.topics) { topic in
                     let matches = topic.articles.filter { $0.matches(term, topic: topic.title) }
@@ -102,8 +124,6 @@ struct LearningView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Поиск по материалам")
         .overlay {
             if !term.isEmpty && !catalog.topics.contains(where: { topic in
                 topic.articles.contains { $0.matches(term, topic: topic.title) }
@@ -175,36 +195,58 @@ struct LearningView: View {
     }
 
     private func topicPage(_ topic: LearningTopic) -> some View {
-        List {
+        GeometryReader { geometry in
+            if let fold = DisplayFold(in: geometry) {
+                FoldPanes(fold: fold, size: geometry.size, gutterBackground: Color(uiColor: .systemGroupedBackground)) {
+                    List { topicIntroduction(topic) }
+                        .listStyle(.insetGrouped)
+                } second: {
+                    List { topicMaterials(topic) }
+                        .listStyle(.insetGrouped)
+                }
+                .modifier(GroupedFoldBackground())
+            } else {
+                List {
+                    topicIntroduction(topic)
+                    topicMaterials(topic)
+                }
+                .listStyle(.insetGrouped)
+            }
+        }
+        .navigationTitle(topic.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func topicIntroduction(_ topic: LearningTopic) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                if let illustration = LearningIllustration.forTopic(topic.id) {
+                    LearningFigure(illustration: illustration)
+                }
+                Text(topic.summary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("learning-topic-summary")
+            }
+            .frame(maxWidth: 660)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+        }
+    }
+
+    @ViewBuilder private func topicMaterials(_ topic: LearningTopic) -> some View {
+        Section("Материалы") {
+            ForEach(topic.articles) { article in
+                articleLink(article)
+            }
+        }
+        if let exercises = topic.exercises {
             Section {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let illustration = LearningIllustration.forTopic(topic.id) {
-                        LearningFigure(illustration: illustration)
-                    }
-                    Text(topic.summary)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: 660)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 8)
-            }
-            Section("Материалы") {
-                ForEach(topic.articles) { article in
-                    articleLink(article)
-                }
-            }
-            if let exercises = topic.exercises {
-                Section {
-                    NavigationLink(value: Route.exercises(exercises.id)) {
-                        Label("Упражнения с картиной", systemImage: "photo.artframe")
-                    }
+                NavigationLink(value: Route.exercises(exercises.id)) {
+                    Label("Упражнения с картиной", systemImage: "photo.artframe")
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle(topic.title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func articleLink(_ article: LearningArticle) -> some View {
@@ -244,6 +286,48 @@ struct LearningView: View {
             if let section = LearningExercises.sections.first(where: { $0.id == id }) {
                 LearningExercisePage(section: section, store: store)
             }
+        }
+    }
+}
+
+private struct LearningStreakRow: View {
+    let store: LearningStore
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var lastRefresh = Date.now
+
+    var body: some View {
+        let calendar = Calendar.autoupdatingCurrent
+        let streak = store.streak(at: .now, calendar: calendar)
+
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: streak.completedToday ? "calendar.badge.checkmark" : "calendar")
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Серия занятий").font(.subheadline.weight(.semibold))
+                Text(streak.dayCountLabel)
+                    .font(.system(.title2, design: .serif).weight(.semibold))
+                    .accessibilityIdentifier("learning-streak-count")
+                Text(streak.completedToday
+                     ? "Сегодняшнее занятие засчитано."
+                     : "Отметьте материал как пройденный, чтобы засчитать сегодня.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 8)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { lastRefresh = .now }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            lastRefresh = .now
+        }
+        .task(id: lastRefresh) {
+            let now = Date.now
+            guard let midnight = calendar.dateInterval(of: .day, for: now)?.end else { return }
+            try? await Task.sleep(for: .seconds(midnight.timeIntervalSince(now)))
+            if !Task.isCancelled { lastRefresh = .now }
         }
     }
 }
@@ -299,7 +383,7 @@ struct LearningReadingTitle: View {
     }
 }
 
-private struct LearningReader: View {
+struct LearningReader: View {
     let article: LearningArticle
     let topic: String
     let next: LearningArticle?
@@ -312,9 +396,28 @@ private struct LearningReader: View {
     private var completed: Bool { store.completedArticleIDs.contains(article.id) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            languagePicker
-            articleBody
+        GeometryReader { geometry in
+            if let fold = DisplayFold(in: geometry) {
+                FoldPanes(fold: fold, size: geometry.size, gutterBackground: Color(uiColor: .systemBackground)) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(article.title)
+                                .font(.system(.title2, design: .serif).weight(.semibold))
+                            languagePicker
+                            footer
+                        }
+                        .padding(20)
+                    }
+                    .background(Color(uiColor: .secondarySystemBackground))
+                } second: {
+                    articleBody(includesFooter: false)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    languagePicker
+                    articleBody(includesFooter: true)
+                }
+            }
         }
         .navigationTitle(topic)
         .navigationBarTitleDisplayMode(.inline)
@@ -333,14 +436,14 @@ private struct LearningReader: View {
         .accessibilityIdentifier("learning-reader-mode")
     }
 
-    private var articleBody: some View {
+    private func articleBody(includesFooter: Bool) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
                 if let document = SmarthistoryDocument.article(at: article.original) {
                     SmarthistoryPage(document: document, russianTitle: article.title,
                                      format: article.format, images: images,
                                      russian: mode == .russian)
-                    footer
+                    if includesFooter { footer }
                 } else {
                     ContentUnavailableView {
                         Label("Материал недоступен", systemImage: "doc.text")

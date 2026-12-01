@@ -43,7 +43,8 @@ final class StoredLessonProgress {
 @MainActor @Observable
 final class LearningStore {
     private let context: ModelContext
-    private(set) var completedArticleIDs: Set<String> = []
+    private var completionDates: [String: Date] = [:]
+    var completedArticleIDs: Set<String> { Set(completionDates.keys) }
     private(set) var recentlyOpenedArticleIDs: [String] = []
     var errorMessage: String?
 
@@ -55,7 +56,9 @@ final class LearningStore {
     func loadProgress() {
         do {
             let progress = try context.fetch(FetchDescriptor<StoredLessonProgress>())
-            completedArticleIDs = Set(progress.filter { $0.completedAt != nil }.map(\.lessonID))
+            completionDates = Dictionary(uniqueKeysWithValues: progress.compactMap { record in
+                record.completedAt.map { (record.lessonID, $0) }
+            })
             recentlyOpenedArticleIDs = progress
                 .filter { $0.lastOpenedAt != nil }
                 .sorted { ($0.lastOpenedAt ?? .distantPast) > ($1.lastOpenedAt ?? .distantPast) }
@@ -82,25 +85,56 @@ final class LearningStore {
         }
     }
 
-    func toggleCompletion(_ id: String) {
+    func toggleCompletion(_ id: String, at date: Date = .now) {
         do {
             var request = FetchDescriptor<StoredLessonProgress>(predicate: #Predicate { $0.lessonID == id })
             request.fetchLimit = 1
             let progress = try context.fetch(request).first ?? StoredLessonProgress(lessonID: id)
             if progress.completedAt == nil {
-                progress.startedAt = progress.startedAt ?? .now
-                progress.completedAt = .now
+                progress.startedAt = progress.startedAt ?? date
+                progress.completedAt = date
             } else {
                 progress.completedAt = nil
             }
             if progress.modelContext == nil { context.insert(progress) }
             try context.save()
-            if progress.completedAt == nil { completedArticleIDs.remove(id) }
-            else { completedArticleIDs.insert(id) }
+            completionDates[id] = progress.completedAt
         } catch {
             context.rollback()
             errorMessage = "Не удалось сохранить прогресс обучения."
         }
+    }
+
+    func streak(at date: Date, calendar: Calendar) -> LearningStreak {
+        let today = calendar.startOfDay(for: date)
+        let days = Set(completionDates.values.lazy.filter { $0 <= date }.map { calendar.startOfDay(for: $0) })
+        let completedToday = days.contains(today)
+        func previousDay(before start: Date) -> Date {
+            calendar.startOfDay(for: start.addingTimeInterval(-1))
+        }
+        var day = completedToday ? today : previousDay(before: today)
+        var count = 0
+        while days.contains(day) {
+            count += 1
+            day = previousDay(before: day)
+        }
+        return LearningStreak(dayCount: count, completedToday: completedToday)
+    }
+}
+
+struct LearningStreak: Equatable {
+    let dayCount: Int
+    let completedToday: Bool
+
+    var dayCountLabel: String {
+        let unit: String
+        switch (dayCount % 10, dayCount % 100) {
+        case (_, 11...14): unit = "дней"
+        case (1, _): unit = "день"
+        case (2...4, _): unit = "дня"
+        default: unit = "дней"
+        }
+        return "\(dayCount) \(unit)"
     }
 }
 

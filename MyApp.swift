@@ -28,6 +28,7 @@ struct MyApp: App {
                                 .id(selectedMuseum)
                         }
                     }
+                    .environment(learningStore)
                     .task(id: selectedMuseum) {
                         model.restore()
                         await model.load()
@@ -102,7 +103,9 @@ struct MyApp: App {
             }
             #endif
             let store = GalleryStore(container: container, provider: provider, source: source)
-            learningStore = LearningStore(container: container)
+            let progress = LearningStore(container: container)
+            progress.loadProgress()
+            learningStore = progress
             model = GalleryModel(repository: store, images: images,
                                  shuffleArtworks: !Self.isUITest && !Self.isLiveGalleryTest, source: source)
             activeMuseum = selectedMuseum

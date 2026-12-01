@@ -4,92 +4,120 @@ struct ArtworkPracticeView: View {
     let model: GalleryModel
 
     var body: some View {
-        let quizAvailable = ArtworkQuizQuestion.isAvailable(in: model.artworks)
-
         NavigationStack {
-            List {
-                Section {
-                    NavigationLink {
-                        ArtworkQuizView(artworks: model.artworks, images: model.images)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Label("Квиз", systemImage: "questionmark.circle").font(.headline)
-                            Text("Угадайте название, автора или жанр картины по изображению.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+            GeometryReader { geometry in
+                if let fold = DisplayFold(in: geometry) {
+                    FoldPanes(fold: fold, size: geometry.size, gutterBackground: Color(uiColor: .systemGroupedBackground)) {
+                        List {
+                            recallExercises
+                            availability
                         }
-                    }
-                    .disabled(!quizAvailable)
-                    .accessibilityIdentifier("practice-quiz")
-                } footer: {
-                    if !quizAvailable, !model.artworks.isEmpty {
-                        Text("Для квиза нужны хотя бы две картины с разными названиями, авторами или жанрами.")
-                    }
-                }
-
-                Section {
-                    NavigationLink {
-                        ArtworkFlashcardsView(artworks: model.artworks, images: model.images)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Label("Карточки", systemImage: "rectangle.on.rectangle").font(.headline)
-                            Text("Вспомните название и автора. Переверните карточку, чтобы проверить себя.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        .listStyle(.insetGrouped)
+                    } second: {
+                        List {
+                            matchingExercises
                         }
+                        .listStyle(.insetGrouped)
                     }
-                    .disabled(model.artworks.isEmpty)
-                    .accessibilityIdentifier("practice-flashcards")
-                }
-
-                Section {
-                    NavigationLink {
-                        ArtworkMatchingView(artworks: model.artworks, images: model.images)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Label("Найдите пары", systemImage: "square.grid.2x2").font(.headline)
-                            Text("Соедините четыре картины с их названиями.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .disabled(!ArtworkMatchingView.isAvailable(in: model.artworks))
-                    .accessibilityIdentifier("practice-matching")
-                } footer: {
-                    if !model.artworks.isEmpty && !ArtworkMatchingView.isAvailable(in: model.artworks) {
-                        Text("Для задания нужны четыре картины с разными названиями.")
-                    }
-                }
-
-                Section {
-                    NavigationLink {
-                        MixedPracticeView(artworks: model.artworks, images: model.images)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Label("Смешанное занятие", systemImage: "shuffle").font(.headline)
-                            Text("Пять заданий: карточки, квиз и пары. В конце — ваш результат и время.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .disabled(!ArtworkMatchingView.isAvailable(in: model.artworks))
-                    .accessibilityIdentifier("practice-mixed")
-                }
-
-                if model.artworks.isEmpty {
-                    Section {
-                        if model.failure == nil &&
-                            (!model.restored || model.loading || (!model.attemptedInitialLoad && model.nextPage != nil)) {
-                            ProgressView("Загружаем картины…")
-                        } else if model.failure != nil {
-                            Text("Не удалось загрузить картины для практики.")
-                            Button("Повторить") { Task { await model.load(retry: true) } }
-                        } else {
-                            Text("В коллекции пока нет картин для практики.")
-                        }
+                    .modifier(GroupedFoldBackground())
+                } else {
+                    List {
+                        recallExercises
+                        matchingExercises
+                        availability
                     }
                 }
             }
             .navigationTitle("Практика")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    @ViewBuilder private var recallExercises: some View {
+        let quizAvailable = ArtworkQuizQuestion.isAvailable(in: model.artworks)
+        Section {
+            NavigationLink {
+                ArtworkQuizView(artworks: model.artworks, images: model.images)
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("Квиз", systemImage: "questionmark.circle").font(.headline)
+                    Text("Угадайте название, автора или жанр картины по изображению.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .disabled(!quizAvailable)
+            .accessibilityIdentifier("practice-quiz")
+        } footer: {
+            if !quizAvailable, !model.artworks.isEmpty {
+                Text("Для квиза нужны хотя бы две картины с разными названиями, авторами или жанрами.")
+            }
+        }
+
+        Section {
+            NavigationLink {
+                ArtworkFlashcardsView(artworks: model.artworks, images: model.images)
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("Карточки", systemImage: "rectangle.on.rectangle").font(.headline)
+                    Text("Вспомните название и автора. Переверните карточку, чтобы проверить себя.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .disabled(model.artworks.isEmpty)
+            .accessibilityIdentifier("practice-flashcards")
+        }
+    }
+
+    @ViewBuilder private var matchingExercises: some View {
+        let matchingAvailable = ArtworkMatchingView.isAvailable(in: model.artworks)
+        Section {
+            NavigationLink {
+                ArtworkMatchingView(artworks: model.artworks, images: model.images)
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("Найдите пары", systemImage: "square.grid.2x2").font(.headline)
+                    Text("Соедините четыре картины с их названиями.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(!matchingAvailable)
+            .accessibilityIdentifier("practice-matching")
+        } footer: {
+            if !model.artworks.isEmpty && !matchingAvailable {
+                Text("Для задания нужны четыре картины с разными названиями.")
+            }
+        }
+
+        Section {
+            NavigationLink {
+                MixedPracticeView(artworks: model.artworks, images: model.images)
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label("Смешанное занятие", systemImage: "shuffle").font(.headline)
+                    Text("Пять заданий: карточки, квиз и пары. В конце — ваш результат и время.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(!matchingAvailable)
+            .accessibilityIdentifier("practice-mixed")
+        }
+    }
+
+    @ViewBuilder private var availability: some View {
+        if model.artworks.isEmpty {
+            Section {
+                if model.failure == nil &&
+                    (!model.restored || model.loading || (!model.attemptedInitialLoad && model.nextPage != nil)) {
+                    ProgressView("Загружаем картины…")
+                } else if model.failure != nil {
+                    Text("Не удалось загрузить картины для практики.")
+                    Button("Повторить") { Task { await model.load(retry: true) } }
+                } else {
+                    Text("В коллекции пока нет картин для практики.")
+                }
+            }
         }
     }
 }
@@ -181,24 +209,21 @@ private struct ArtworkQuizView: View {
     @State private var score = 0
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if questions.indices.contains(index) {
-                    questionContent(questions[index])
-                } else if !questions.isEmpty {
-                    ContentUnavailableView {
-                        Label("Квиз завершён", systemImage: "checkmark.circle")
-                    } description: {
-                        Text("Верных ответов: \(score) из \(questions.count)")
-                    } actions: {
-                        Button("Сыграть ещё раз", action: startRound)
-                            .buttonStyle(.borderedProminent)
-                    }
+        Group {
+            if questions.indices.contains(index) {
+                questionContent(questions[index])
+            } else if !questions.isEmpty {
+                ContentUnavailableView {
+                    Label("Квиз завершён", systemImage: "checkmark.circle")
+                } description: {
+                    Text("Верных ответов: \(score) из \(questions.count)")
+                } actions: {
+                    Button("Сыграть ещё раз", action: startRound)
+                        .buttonStyle(.borderedProminent)
                 }
+            } else {
+                ProgressView("Готовим вопросы…")
             }
-            .padding(20)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
         }
         .id(index)
         .navigationTitle("Квиз")
@@ -209,19 +234,14 @@ private struct ArtworkQuizView: View {
     }
 
     private func questionContent(_ question: ArtworkQuizQuestion) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        ArtworkQuestionLayout(artwork: question.artwork, images: images) {
             Text("Вопрос \(index + 1) из \(questions.count)")
                 .font(.subheadline).foregroundStyle(.secondary)
             Text(question.kind.prompt)
                 .font(.system(.title2, design: .serif).weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-
-            ArtworkImage(artwork: question.artwork, width: 843, pipeline: images)
-                .id(question.artwork.id)
-                .frame(height: 240)
-                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16))
-
+        } answers: {
             ForEach(question.options, id: \.self) { option in
                 answerButton(option, correctAnswer: question.answer)
             }
@@ -277,6 +297,50 @@ private struct ArtworkQuizView: View {
         index = 0
         selectedAnswer = nil
         score = 0
+    }
+}
+
+private struct ArtworkQuestionLayout<Prompt: View, Answers: View>: View {
+    let artwork: Artwork
+    let images: ImagePipeline
+    @ViewBuilder let prompt: () -> Prompt
+    @ViewBuilder let answers: () -> Answers
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let fold = DisplayFold(in: geometry) {
+                FoldPanes(fold: fold, size: geometry.size) {
+                    picture.padding(20)
+                } second: {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            prompt()
+                            answers()
+                        }
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        prompt()
+                        picture.frame(height: 240)
+                        answers()
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+
+    private var picture: some View {
+        ArtworkImage(artwork: artwork, width: 843, pipeline: images)
+            .id(artwork.id)
+            .padding(8)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -342,14 +406,53 @@ private struct ArtworkMatchingView: View {
     }
 
     var body: some View {
+        GeometryReader { geometry in
+            if let fold = DisplayFold(in: geometry) {
+                let background = Color(uiColor: .systemGroupedBackground)
+                FoldPanes(fold: fold, size: geometry.size, gutterBackground: background) {
+                    VStack(spacing: 0) {
+                        header(showsBackground: false)
+                        ScrollView {
+                            paintingGrid(columns: fold.axis == .vertical ? 4 : 2).padding(20)
+                        }
+                    }
+                } second: {
+                    ScrollView {
+                        titleList.padding(20)
+                    }
+                    .id(roundNumber)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if roundComplete { completionButton }
+                    }
+                }
+                .modifier(GroupedFoldBackground())
+            } else {
+                compactBoard
+            }
+        }
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .navigationTitle("Найдите пары")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if paintings.isEmpty { nextRound() } }
+        .sensoryFeedback(.success, trigger: matched.count) { previous, current in current > previous }
+        .sensoryFeedback(.error, trigger: mistakeCount) { previous, current in current > previous }
+    }
+
+    private func header(showsBackground: Bool = true) -> some View {
         VStack(spacing: 0) {
             progressHeader
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-            Divider()
+                .background(showsBackground ? Color(uiColor: .secondarySystemGroupedBackground) : .clear)
+            if showsBackground { Divider() }
+        }
+    }
+
+    private var compactBoard: some View {
+        VStack(spacing: 0) {
+            header()
 
             ScrollView {
                 Group {
@@ -358,7 +461,7 @@ private struct ArtworkMatchingView: View {
                     } else {
                         ViewThatFits(in: .horizontal) {
                             HStack(alignment: .top, spacing: 22) {
-                                paintingGrid
+                                paintingGrid()
                                 titleList
                             }
                             .frame(minWidth: 620)
@@ -377,12 +480,6 @@ private struct ArtworkMatchingView: View {
                 }
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
-        .navigationTitle("Найдите пары")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if paintings.isEmpty { nextRound() } }
-        .sensoryFeedback(.success, trigger: matched.count) { previous, current in current > previous }
-        .sensoryFeedback(.error, trigger: mistakeCount) { previous, current in current > previous }
     }
 
     private var roundComplete: Bool { !paintings.isEmpty && matched.count == paintings.count }
@@ -448,15 +545,15 @@ private struct ArtworkMatchingView: View {
 
     private var stackedBoard: some View {
         VStack(alignment: .leading, spacing: 18) {
-            paintingGrid
+            paintingGrid()
             titleList
         }
     }
 
-    private var paintingGrid: some View {
+    private func paintingGrid(columns: Int = 2) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Картины").font(.headline).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible())], spacing: 9) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: columns), spacing: 9) {
                 ForEach(Array(paintings.enumerated()), id: \.element.id) { index, painting in
                     let state = tileState(for: painting.id, selection: selected, mistake: wrongPainting)
                     Button {
@@ -704,11 +801,9 @@ private struct MixedPracticeView: View {
                 mistakes.append(Mistake(work: work, detail: "Выбрано: " + choice))
             })
         case .quiz(let question):
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(question.kind.prompt).font(.system(.title2, design: .serif).weight(.semibold))
-                    ArtworkImage(artwork: question.artwork, width: 843, pipeline: images)
-                        .frame(height: 240)
+            ArtworkQuestionLayout(artwork: question.artwork, images: images) {
+                Text(question.kind.prompt).font(.system(.title2, design: .serif).weight(.semibold))
+            } answers: {
                     ForEach(question.options, id: \.self) { option in
                         Button { quizChoice = option } label: {
                             Text(option).frame(maxWidth: .infinity, minHeight: 44)
@@ -725,8 +820,6 @@ private struct MixedPracticeView: View {
                             grade(choice == question.answer)
                         }.buttonStyle(.borderedProminent)
                     }
-                }
-                .padding().frame(maxWidth: 640)
             }
             .navigationTitle("Квиз")
         }

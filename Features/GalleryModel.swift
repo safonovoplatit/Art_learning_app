@@ -198,13 +198,29 @@ final class GalleryModel {
         }
     }
 
-    @ObservationIgnored private var readingCache: [Artwork.ID: TretyakovCollection.Reading] = [:]
+    @ObservationIgnored private var detailsCache: [Artwork.ID: TretyakovCollection.Details] = [:]
+    @ObservationIgnored private var detailsRequests: [Artwork.ID: Task<TretyakovCollection.Details, Error>] = [:]
 
-    func reading(for artwork: Artwork) async throws -> TretyakovCollection.Reading? {
-        if let cached = readingCache[artwork.id] { return cached }
-        let result = try await TretyakovCollection().reading(for: artwork)
+    func details(for artwork: Artwork) async throws -> TretyakovCollection.Details {
+        if let cached = detailsCache[artwork.id] { return cached }
+        if let request = detailsRequests[artwork.id] { return try await request.value }
         try Task.checkCancellation()
-        if let result { readingCache[artwork.id] = result }
+        let request = Task { try await TretyakovCollection().details(for: artwork) }
+        detailsRequests[artwork.id] = request
+        defer { detailsRequests[artwork.id] = nil }
+        let result = try await request.value
+        if TretyakovCollection.catalogID(for: artwork) != nil || result.reading != nil {
+            detailsCache[artwork.id] = result
+        }
+        if let date = result.creationDate {
+            try? repository.saveCreationDate(date, for: artwork.id)
+            if let index = artworks.firstIndex(where: { $0.id == artwork.id }), artworks[index].creationDate != date {
+                artworks[index].creationDate = date
+            }
+            if let index = favorites.firstIndex(where: { $0.id == artwork.id }), favorites[index].creationDate != date {
+                favorites[index].creationDate = date
+            }
+        }
         return result
     }
 

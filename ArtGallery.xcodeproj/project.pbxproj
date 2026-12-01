@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EE30A9F0AB334867AB520301 /* Features/FoldPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE30A9F0AB334867AB520302 /* Features/FoldPanes.swift */; };
 		1C1F850E5CD74F7289BA0BF0 /* Domain/Artwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D384096DB234019B646A2DE /* Domain/Artwork.swift */; };
 		3472DACB4FFC4833846FFC04 /* Features/ArtworkPager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C94F19A1F4564C979F26418F /* Features/ArtworkPager.swift */; };
 		38F0F3933B8A476B8FC61C85 /* Data/MuseumAPIError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B6F8742E570446EB522F390 /* Data/MuseumAPIError.swift */; };
@@ -31,6 +32,7 @@
 		FABA57E28B624869A677E328 /* Resources/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D5914C5219B54EBBBFDD3F08 /* Resources/Localizable.xcstrings */; };
 		C3F44D1A881D4F8C91E7A101 /* Data/LearningStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A102 /* Data/LearningStore.swift */; };
 		C3F44D1A881D4F8C91E7A103 /* Features/LearningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A104 /* Features/LearningView.swift */; };
+		8742C46C578D45B08A7BAE79 /* Features/TretyakovGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8742C46C578D45B08A7BAE7A /* Features/TretyakovGuide.swift */; };
 		C3F44D1A881D4F8C91E7A105 /* Features/ArtworkPracticeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A106 /* Features/ArtworkPracticeView.swift */; };
 		C3F44D1A881D4F8C91E7A107 /* Features/ArtworkFlashcardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A108 /* Features/ArtworkFlashcardsView.swift */; };
 		C3F44D1A881D4F8C91E7A109 /* Data/LearningCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A10A /* Data/LearningCatalog.swift */; };
@@ -56,6 +58,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		EE30A9F0AB334867AB520302 /* Features/FoldPanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/FoldPanes.swift; sourceTree = "<group>"; };
 		098D2D8C96914A0F966609EB /* Data/ImagePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/ImagePipeline.swift; sourceTree = "<group>"; };
 		1AD020BD42AB4635ACF9CFFB /* Data/GalleryFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/GalleryFixture.swift; sourceTree = "<group>"; };
 		1B0A839C1E004BFEADA24B4E /* ArtGalleryTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ArtGalleryTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -84,6 +87,7 @@
 		D5914C5219B54EBBBFDD3F08 /* Resources/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Resources/Localizable.xcstrings; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A102 /* Data/LearningStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/LearningStore.swift; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A104 /* Features/LearningView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/LearningView.swift; sourceTree = "<group>"; };
+		8742C46C578D45B08A7BAE7A /* Features/TretyakovGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/TretyakovGuide.swift; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A106 /* Features/ArtworkPracticeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/ArtworkPracticeView.swift; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A108 /* Features/ArtworkFlashcardsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/ArtworkFlashcardsView.swift; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A10A /* Data/LearningCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/LearningCatalog.swift; sourceTree = "<group>"; };
@@ -125,6 +129,7 @@
 				A241A140FB1348A9AE5EE602 /* Config/Gallery.xcconfig */,
 				1F62A2965EFB4186AC013AEF /* MyApp.swift */,
 				B63C3FD8DC294DBCA9CEBE7D /* ContentView.swift */,
+				EE30A9F0AB334867AB520302 /* Features/FoldPanes.swift */,
 				8B6F8742E570446EB522F390 /* Data/MuseumAPIError.swift */,
 				1AD020BD42AB4635ACF9CFFB /* Data/GalleryFixture.swift */,
 				560F2A485D6947F7843A9CC9 /* Data/GalleryStore.swift */,
@@ -140,6 +145,7 @@
 				D3BBD9C4308D4FF78A73C5C2 /* Features/ArtworkViewer.swift */,
 				8C877C6C1DCD459A99F248E1 /* Features/FavoritesView.swift */,
 				C3F44D1A881D4F8C91E7A104 /* Features/LearningView.swift */,
+				8742C46C578D45B08A7BAE7A /* Features/TretyakovGuide.swift */,
 				C3F44D1A881D4F8C91E7A10E /* Features/SmarthistoryPage.swift */,
 				C3F44D1A881D4F8C91E7A106 /* Features/ArtworkPracticeView.swift */,
 				C3F44D1A881D4F8C91E7A108 /* Features/ArtworkFlashcardsView.swift */,
@@ -285,6 +291,7 @@
 				BC41A140FB1348A9AE5EE610 /* Data/TretyakovCollection.swift in Sources */,
 				4D60BFF4989B46298CE4C2FD /* MyApp.swift in Sources */,
 				B47B93C982E8497D97568A58 /* ContentView.swift in Sources */,
+				EE30A9F0AB334867AB520301 /* Features/FoldPanes.swift in Sources */,
 				38F0F3933B8A476B8FC61C85 /* Data/MuseumAPIError.swift in Sources */,
 				B28407B1D9C44569B98AA33A /* Data/GalleryFixture.swift in Sources */,
 				4813748DA85A4C47B5BB86DE /* Data/GalleryStore.swift in Sources */,
@@ -301,6 +308,7 @@
 				C3F44D1A881D4F8C91E7A101 /* Data/LearningStore.swift in Sources */,
 				C3F44D1A881D4F8C91E7A109 /* Data/LearningCatalog.swift in Sources */,
 				C3F44D1A881D4F8C91E7A103 /* Features/LearningView.swift in Sources */,
+				8742C46C578D45B08A7BAE79 /* Features/TretyakovGuide.swift in Sources */,
 				C3F44D1A881D4F8C91E7A10D /* Features/SmarthistoryPage.swift in Sources */,
 				C3F44D1A881D4F8C91E7A105 /* Features/ArtworkPracticeView.swift in Sources */,
 				C3F44D1A881D4F8C91E7A107 /* Features/ArtworkFlashcardsView.swift in Sources */,

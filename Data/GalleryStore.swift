@@ -129,8 +129,13 @@ final class GalleryStore: ArtworkRepository {
             for var artwork in result.artworks where !result.restrictedIDs.contains(artwork.id) {
                 let existing = byID[artwork.id]
                 guard !seen.contains(artwork.id) else { continue }
-                if let existing, let translation = decode(existing)?.translation, translation.matches(artwork) {
-                    artwork.translation = translation
+                if let existing, let stored = decode(existing) {
+                    if let translation = stored.translation, translation.matches(artwork) {
+                        artwork.translation = translation
+                    }
+                    if artwork.source == .tretyakov {
+                        artwork.creationDate = stored.creationDate ?? artwork.creationDate
+                    }
                 }
                 if let existing {
                     existing.payload = try encoder.encode(artwork)
@@ -200,6 +205,14 @@ final class GalleryStore: ArtworkRepository {
         guard let row = try row(id), var artwork = decode(row), translation.matches(artwork) else { return }
         try transaction {
             artwork.translation = translation
+            row.payload = try encoder.encode(artwork)
+        }
+    }
+
+    func saveCreationDate(_ date: String, for id: String) throws {
+        guard let row = try row(id), var artwork = decode(row), artwork.creationDate != date else { return }
+        try transaction {
+            artwork.creationDate = date
             row.payload = try encoder.encode(artwork)
         }
     }

@@ -21,94 +21,119 @@ struct ArtworkFlashcardsView: View {
     private var artwork: Artwork? { deck.indices.contains(index) ? deck[index] : nil }
 
     var body: some View {
-        ScrollView {
-            content
-                .padding(20)
-                .frame(maxWidth: 640)
-                .frame(maxWidth: .infinity)
+        GeometryReader { geometry in
+            if let artwork, let fold = DisplayFold(in: geometry) {
+                FoldPanes(fold: fold, size: geometry.size, gutterBackground: Color(uiColor: .systemBackground)) {
+                    cardSurface(artwork, height: max(80, (fold.axis == .vertical ? fold.start : geometry.size.height) - 40), showBack: false)
+                        .padding(20)
+                } second: {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            instructions
+                            if isFlipped { answerSide(artwork) }
+                            controls
+                        }
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            } else {
+                ScrollView {
+                    VStack(spacing: 18) {
+                        if let artwork {
+                            instructions
+                            cardSurface(artwork, height: 360)
+                            controls
+                        } else {
+                            ContentUnavailableView("Пока нет картин", systemImage: "photo.on.rectangle",
+                                                   description: Text("Загрузите произведения в галерее, чтобы открыть карточки."))
+                        }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
         .navigationTitle("Карточки")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var content: some View {
-        VStack(spacing: 18) {
-            if let artwork {
-                Text("Вспомните название и автора картины.")
-                    .font(.system(.body, design: .serif).weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                if onGrade == nil {
-                    ViewThatFits(in: .horizontal) {
-                        HStack {
-                            cardPosition
-                            Spacer()
-                            viewedCount
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            cardPosition
-                            viewedCount
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .font(.subheadline).foregroundStyle(.secondary)
+    @ViewBuilder private var instructions: some View {
+        Text("Вспомните название и автора картины.")
+            .font(.system(.body, design: .serif).weight(.semibold))
+            .accessibilityAddTraits(.isHeader)
+        if onGrade == nil {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    cardPosition
+                    Spacer()
+                    viewedCount
                 }
-
-                ZStack {
-                    Group {
-                        if isFlipped {
-                            Button(action: flip) {
-                                answerSide(artwork)
-                                    .padding(24)
-                                    .frame(maxWidth: .infinity, minHeight: 360)
-                                    .contentShape(Rectangle())
-                                    .rotation3DEffect(.degrees(reduceMotion ? 0 : 180), axis: (x: 0, y: 1, z: 0))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("Перевернуть карточку обратно")
-                        } else {
-                            ArtworkImage(artwork: artwork, width: 843, pipeline: images, open: flip)
-                                .id(artwork.id)
-                                .padding(12)
-                                .frame(height: 360)
-                        }
-                    }
-                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 24))
-                    .rotation3DEffect(.degrees(isFlipped && !reduceMotion ? 180 : 0), axis: (x: 0, y: 1, z: 0))
-                    .contentShape(Rectangle())
-                    .offset(x: reduceMotion ? 0 : dragOffset)
-                    .id(index)
-                    .transition(reduceMotion ? .identity : .push(from: forward ? .trailing : .leading))
+                VStack(alignment: .leading, spacing: 4) {
+                    cardPosition
+                    viewedCount
                 }
-                .clipped()
-                .contentShape(Rectangle())
-                .modifier(FlashcardSwipe(updateDrag: updateDrag, moveCard: moveCard))
-
-                if isFlipped, let onGrade {
-                    HStack {
-                        Button("Не вспомнил") { onGrade(false) }
-                        Button("Вспомнил") { onGrade(true) }
-                    }
-                    .buttonStyle(.bordered)
-                } else {
-                    Button {
-                        if isFlipped {
-                            moveCard(by: 1)
-                        } else {
-                            flip()
-                        }
-                    } label: {
-                        Label(isFlipped ? "Следующая картина" : "Показать ответ",
-                              systemImage: isFlipped ? "arrow.right" : "eye")
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("flashcard-action")
-                }
-            } else {
-                ContentUnavailableView("Пока нет картин", systemImage: "photo.on.rectangle",
-                                       description: Text("Загрузите произведения в галерее, чтобы открыть карточки."))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private func cardSurface(_ artwork: Artwork, height: CGFloat, showBack: Bool = true) -> some View {
+        ZStack {
+            Group {
+                if isFlipped && showBack {
+                    Button(action: flip) {
+                        answerSide(artwork)
+                            .padding(24)
+                            .frame(maxWidth: .infinity, minHeight: height)
+                            .contentShape(Rectangle())
+                            .rotation3DEffect(.degrees(reduceMotion ? 0 : 180), axis: (x: 0, y: 1, z: 0))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Перевернуть карточку обратно")
+                } else {
+                    ArtworkImage(artwork: artwork, width: 843, pipeline: images, open: flip)
+                        .id(artwork.id)
+                        .padding(12)
+                        .frame(height: height)
+                }
+            }
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 24))
+            .rotation3DEffect(.degrees(isFlipped && showBack && !reduceMotion ? 180 : 0), axis: (x: 0, y: 1, z: 0))
+            .contentShape(Rectangle())
+            .offset(x: reduceMotion ? 0 : dragOffset)
+            .id(index)
+            .transition(reduceMotion ? .identity : .push(from: forward ? .trailing : .leading))
+        }
+        .clipped()
+        .contentShape(Rectangle())
+        .modifier(FlashcardSwipe(updateDrag: updateDrag, moveCard: moveCard))
+    }
+
+    @ViewBuilder private var controls: some View {
+        if isFlipped, let onGrade {
+            HStack {
+                Button("Не вспомнил") { onGrade(false) }
+                Button("Вспомнил") { onGrade(true) }
+            }
+            .buttonStyle(.bordered)
+        } else {
+            Button {
+                if isFlipped {
+                    moveCard(by: 1)
+                } else {
+                    flip()
+                }
+            } label: {
+                Label(isFlipped ? "Следующая картина" : "Показать ответ",
+                      systemImage: isFlipped ? "arrow.right" : "eye")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("flashcard-action")
         }
     }
 

@@ -17,6 +17,7 @@ struct ContentView: View {
         NavigationStack {
             GeometryReader { geometry in
                 let width = imageWidth(geometry.size.width)
+                let fold = DisplayFold(in: geometry)
                 VStack(spacing: 0) {
                     if model.current != nil {
                         ArtworkPager(artworks: model.artworks, index: model.index, select: select) { work in
@@ -26,10 +27,11 @@ struct ContentView: View {
                                 model: model,
                                 switchCollection: museum == .cleveland ? nil : { selectMuseum(.cleveland) },
                                 showsImageProgress: !model.preloadsGalleryImages,
+                                displayFold: fold,
                                 showImage: { viewer = work }
                             )
                         }
-                        footer
+                        footer(fold: fold, width: geometry.size.width)
                     } else {
                         empty.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -140,41 +142,59 @@ struct ContentView: View {
         arrow("Следующее произведение", icon: "chevron.right", offset: 1)
     }
 
-    private var footer: some View {
-        let atEnd = model.index == model.artworks.count - 1
-
-        return VStack(spacing: 0) {
+    private func footer(fold: DisplayFold?, width: CGFloat) -> some View {
+        VStack(spacing: 0) {
             Divider().padding(.horizontal, 22)
-            HStack {
-                previousArrow
-                Spacer(minLength: 8)
-                Group {
-                    if model.loading && atEnd && !model.preloadsGalleryImages {
-                        ProgressView().accessibilityLabel("Загрузка коллекции")
-                    } else if model.failure != nil && (atEnd || (!model.preloadsGalleryImages && !model.offline)) {
-                        Button("Повторить") { Task { await model.load(retry: true) } }
-                    } else if model.offline {
-                        Label("Офлайн", systemImage: "wifi.slash")
-                    } else if atEnd && !model.loading {
-                        if model.nextPage == nil {
-                            Text("Конец коллекции")
-                        } else {
-                            Button("Загрузить ещё") { Task { await model.load(retry: true) } }
-                        }
-                    } else {
-                        Text("Картина \(model.index + 1)").monospacedDigit()
+            if let fold, fold.axis == .horizontal {
+                HStack(spacing: fold.end - fold.start) {
+                    HStack {
+                        previousArrow
+                        footerStatus.frame(maxWidth: .infinity)
                     }
+                    .padding(.horizontal, 17)
+                    .frame(width: fold.start)
+                    nextArrow
+                        .padding(.trailing, 17)
+                        .frame(width: width - fold.end, alignment: .trailing)
                 }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                nextArrow
+                .padding(.vertical, 2)
+            } else {
+                HStack {
+                    previousArrow
+                    Spacer(minLength: 8)
+                    footerStatus
+                    Spacer(minLength: 8)
+                    nextArrow
+                }
+                .padding(.horizontal, 17)
+                .padding(.vertical, 2)
             }
-            .padding(.horizontal, 17)
-            .padding(.vertical, 2)
         }
         .accessibilityAction(named: Text("Следующее произведение")) { select(model.index + 1) }
         .accessibilityAction(named: Text("Предыдущее произведение")) { select(model.index - 1) }
+    }
+
+    private var footerStatus: some View {
+        let atEnd = model.index == model.artworks.count - 1
+        return Group {
+            if model.loading && atEnd && !model.preloadsGalleryImages {
+                ProgressView().accessibilityLabel("Загрузка коллекции")
+            } else if model.failure != nil && (atEnd || (!model.preloadsGalleryImages && !model.offline)) {
+                Button("Повторить") { Task { await model.load(retry: true) } }
+            } else if model.offline {
+                Label("Офлайн", systemImage: "wifi.slash")
+            } else if atEnd && !model.loading {
+                if model.nextPage == nil {
+                    Text("Конец коллекции")
+                } else {
+                    Button("Загрузить ещё") { Task { await model.load(retry: true) } }
+                }
+            } else {
+                Text("Картина \(model.index + 1)").monospacedDigit()
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
     }
 
     private func arrow(_ title: LocalizedStringKey, icon: String, offset: Int) -> some View {

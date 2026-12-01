@@ -34,21 +34,7 @@ struct FavoritesView: View {
                             Section("Картины") {
                                 ForEach(model.favorites) { work in
                                     NavigationLink(value: work.id) {
-                                        HStack(spacing: 14) {
-                                            ArtworkImage(artwork: work, width: 843, pipeline: model.images,
-                                                         offline: model.offline)
-                                                .frame(width: 64, height: 58)
-                                                .background(.quaternary)
-                                                .accessibilityHidden(true)
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(work.title)
-                                                    .font(.headline)
-                                                    .lineLimit(nil)
-                                                    .fixedSize(horizontal: false, vertical: true)
-                                                Text(work.author).font(.subheadline).foregroundStyle(.secondary)
-                                            }
-                                        }
-                                        .padding(.vertical, 4)
+                                        FavoriteArtworkRow(artwork: work, model: model)
                                     }
                                     .accessibilityIdentifier("favorite-row-\(work.id)")
                                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -169,17 +155,7 @@ private struct FavoriteFolderView: View {
                 List {
                     ForEach(artworks) { artwork in
                         NavigationLink(value: artwork.id) {
-                            HStack(spacing: 14) {
-                                ArtworkImage(artwork: artwork, width: 843, pipeline: model.images, offline: model.offline)
-                                    .frame(width: 64, height: 58)
-                                    .background(.quaternary)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(artwork.title).font(.headline)
-                                    Text(artwork.author).font(.subheadline).foregroundStyle(.secondary)
-                                }
-                            }
-                            .padding(.vertical, 4)
+                            FavoriteArtworkRow(artwork: artwork, model: model)
                         }
                         .swipeActions {
                             Button("Убрать из папки", role: .destructive) {
@@ -193,6 +169,36 @@ private struct FavoriteFolderView: View {
         }
         .navigationTitle("\(folder.emoji) \(folder.name)")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct FavoriteArtworkRow: View {
+    let artwork: Artwork
+    let model: GalleryModel
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ArtworkImage(artwork: artwork, width: 843, pipeline: model.images, offline: model.offline)
+                .frame(width: 64, height: 58)
+                .background(.quaternary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(artwork.title)
+                    .font(.headline)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(artwork.author).font(.subheadline).foregroundStyle(.secondary)
+                if let date = artwork.displayDate, !date.isEmpty {
+                    Text(verbatim: date).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .task(id: model.offline) {
+            guard !model.offline, artwork.displayDate?.isEmpty != false,
+                  TretyakovCollection.catalogID(for: artwork) != nil else { return }
+            _ = try? await model.details(for: artwork)
+        }
     }
 }
 

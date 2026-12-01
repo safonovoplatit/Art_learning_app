@@ -3,6 +3,53 @@ import XCTest
 
 final class GalleryUITests: XCTestCase {
     @MainActor
+    func testTretyakovGuideOpensLessonAndCreditsLearningDay() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch()
+        let openGuide = app.buttons["open-tretyakov-guide"].firstMatch
+        XCTAssertTrue(app.staticTexts["artwork-title"].firstMatch.waitForExistence(timeout: 8))
+        for _ in 0..<4 where !openGuide.isHittable { app.swipeUp() }
+        XCTAssertTrue(openGuide.isHittable)
+        openGuide.tap()
+
+        let facts = app.buttons["Что известно о картине?"]
+        XCTAssertTrue(facts.waitForExistence(timeout: 5))
+        facts.tap()
+        let answer = app.staticTexts["tretyakov-guide-answer"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        XCTAssertEqual(answer.label, "Что известно о картине?")
+
+        let exercise = app.buttons["Дай задание на минуту"]
+        for _ in 0..<3 where !exercise.isHittable { app.swipeDown() }
+        exercise.tap()
+        XCTAssertEqual(answer.label, "Дай задание на минуту")
+
+        let observe = app.buttons["На что посмотреть?"]
+        for _ in 0..<3 where !observe.isHittable { app.swipeDown() }
+        observe.tap()
+        let lesson = app.buttons["tretyakov-guide-lesson"]
+        for _ in 0..<3 where !lesson.isHittable { app.swipeUp() }
+        XCTAssertTrue(lesson.isHittable)
+        lesson.tap()
+        let title = app.staticTexts["learning-reader-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.label, "Свет и тень")
+
+        let completion = app.buttons["learning-completion"]
+        for _ in 0..<14 where !completion.isHittable { app.swipeUp() }
+        XCTAssertTrue(completion.isHittable)
+        completion.tap()
+        XCTAssertEqual(completion.label, "Пройдено")
+
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Закрыть"].tap()
+        app.buttons["Обучение"].tap()
+        let streak = app.staticTexts["learning-streak-count"]
+        XCTAssertTrue(streak.waitForExistence(timeout: 5))
+        XCTAssertEqual(streak.label, "1 день")
+    }
+
+    @MainActor
     func testExerciseArtworkNotesAppearInRussian() {
         XCUIDevice.shared.orientation = .portrait
         let app = launch()
@@ -156,6 +203,79 @@ final class GalleryUITests: XCTestCase {
     }
 
     @MainActor
+    func testDuoGalleryAndMatchingUseOppositeSidesOfFold() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch(extraArguments: ["--matching-fixture"])
+        let title = app.staticTexts.containing(NSPredicate(
+            format: "identifier == %@ AND label == %@", "artwork-title", "Четыре всадника Апокалипсиса"
+        )).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        try XCTSkipUnless(app.frame.width >= 600, "Requires the inner display of iPhone Duo.")
+        let picture = app.buttons.containing(NSPredicate(
+            format: "identifier == %@ AND value == %@", "open-artwork", "cleveland:2"
+        )).firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        assertSeparated(picture, title, in: app.frame)
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        assertSeparated(picture, title, in: app.frame)
+
+        XCUIDevice.shared.orientation = .portrait
+        app.buttons["Практика"].tap()
+        app.buttons["practice-flashcards"].tap()
+        let flashcard = app.buttons["open-artwork"].firstMatch
+        let flashcardAction = app.buttons["flashcard-action"]
+        XCTAssertTrue(flashcard.waitForExistence(timeout: 5))
+        XCTAssertTrue(flashcardAction.exists)
+        assertSeparated(flashcard, flashcardAction, in: app.frame)
+        app.buttons["BackButton"].tap()
+        app.buttons["practice-matching"].tap()
+        let painting = app.buttons["matching-painting-cleveland:2"]
+        let answer = app.buttons["matching-title-cleveland:2"]
+        XCTAssertTrue(painting.waitForExistence(timeout: 5))
+        assertSeparated(painting, answer, in: app.frame)
+        painting.tap()
+        answer.tap()
+        XCTAssertFalse(painting.isEnabled)
+
+        app.buttons["Обучение"].tap()
+        let resume = app.buttons["learning-resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        let topic = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Зачем смотреть на искусство")).firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 5))
+        topic.tap()
+        let summary = app.staticTexts["learning-topic-summary"]
+        let material = app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH %@", "Почему история искусства устроена иначе"
+        )).firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(material.exists)
+        assertSeparated(summary, material, in: app.frame)
+        material.tap()
+        let article = app.staticTexts["learning-reader-title"].firstMatch
+        XCTAssertTrue(article.waitForExistence(timeout: 8))
+        let language = app.segmentedControls["learning-reader-mode"]
+        XCTAssertTrue(language.exists)
+        assertSeparated(language, article, in: app.frame)
+    }
+
+    @MainActor
+    private func assertSeparated(_ first: XCUIElement, _ second: XCUIElement, in window: CGRect,
+                                 file: StaticString = #filePath, line: UInt = #line) {
+        let a = first.frame
+        let b = second.frame
+        // Duo's accessibility window can report portrait bounds while elements use rotated coordinates.
+        let rotated = max(a.maxX, b.maxX) > window.width + 2 || max(a.maxY, b.maxY) > window.height + 2
+        let middleX = (rotated ? window.height : window.width) / 2
+        let middleY = (rotated ? window.width : window.height) / 2
+        let across = a.maxX <= middleX + 2 && b.minX >= middleX - 2
+        let down = a.maxY <= middleY + 2 && b.minY >= middleY - 2
+        XCTAssertTrue(across || down, "Expected separate halves. Got \(a) and \(b) in \(window)",
+                      file: file, line: line)
+    }
+
+    @MainActor
     func testMatchingBoardShowsFeedbackAndStartsAnotherRound() {
         XCUIDevice.shared.orientation = .portrait
         let app = launch(extraArguments: ["--matching-fixture"])
@@ -264,8 +384,10 @@ final class GalleryUITests: XCTestCase {
         app.buttons["favorites"].tap()
         let row = app.descendants(matching: .any).matching(identifier: "favorite-row-cleveland:0").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("1880") || row.staticTexts["1880"].exists)
         row.tap()
         expectTitle("Первая картина", in: app)
+        XCTAssertTrue(app.staticTexts["1880"].waitForExistence(timeout: 5))
     }
 
     @MainActor

@@ -7,6 +7,62 @@ import XCTest
 
 @MainActor
 final class GalleryTests: XCTestCase {
+    func testLearningStreakCountsLocalDaysAndRestoresAfterReopening() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Santiago"))
+        func date(_ day: Int, _ hour: Int = 0, _ minute: Int = 0) throws -> Date {
+            try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 9, day: day,
+                                                             hour: hour, minute: minute)))
+        }
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let configuration = ModelConfiguration(url: directory.appending(path: "progress.store"))
+        let saturday = try date(5, 23, 59)
+        let sunday = try date(6, 1)
+        let monday = try date(7)
+        let tuesday = try date(8)
+        XCTAssertEqual(sunday.timeIntervalSince(saturday), 60)
+
+        do {
+            let container = try ModelContainer(for: StoredLessonProgress.self, configurations: configuration)
+            let context = ModelContext(container)
+            context.insert(StoredLessonProgress(lessonID: "legacy", completedAt: saturday))
+            try context.save()
+            let store = LearningStore(container: container)
+            store.loadProgress()
+            XCTAssertEqual(store.streak(at: sunday, calendar: calendar), .init(dayCount: 1, completedToday: false))
+
+            store.toggleCompletion("first", at: sunday)
+            store.toggleCompletion("second", at: sunday)
+            XCTAssertEqual(store.streak(at: sunday, calendar: calendar), .init(dayCount: 2, completedToday: true))
+            store.toggleCompletion("first", at: sunday)
+            XCTAssertEqual(store.streak(at: sunday, calendar: calendar), .init(dayCount: 2, completedToday: true))
+            store.toggleCompletion("second", at: sunday)
+            XCTAssertEqual(store.streak(at: sunday, calendar: calendar), .init(dayCount: 1, completedToday: false))
+            store.toggleCompletion("second", at: sunday)
+        }
+
+        let container = try ModelContainer(for: StoredLessonProgress.self, configurations: configuration)
+        let reopened = LearningStore(container: container)
+        reopened.loadProgress()
+        XCTAssertEqual(reopened.streak(at: monday, calendar: calendar), .init(dayCount: 2, completedToday: false))
+        XCTAssertEqual(reopened.streak(at: tuesday, calendar: calendar), .init(dayCount: 0, completedToday: false))
+        reopened.toggleCompletion("restart", at: tuesday)
+        XCTAssertEqual(reopened.streak(at: tuesday, calendar: calendar), .init(dayCount: 1, completedToday: true))
+    }
+
+    func testTretyakovGuideUsesCurrentArtworkAndResolvesBundledLesson() async throws {
+        let works = try await GalleryFixture(includesMatchingArtworks: true).page(1).artworks
+        let work = try XCTUnwrap(works.first)
+        let content = TretyakovGuideContent(artwork: work, reading: nil)
+        XCTAssertNil(content.annotation)
+        XCTAssertEqual(content.museumURL, work.sourceURL)
+        let catalog = try LearningCatalog.load()
+        let lesson = try XCTUnwrap(catalog.articles.first { $0.id == TretyakovGuideContent.lessonID })
+        XCTAssertNotNil(SmarthistoryDocument.article(at: lesson.original))
+    }
+
     func testBundledLearningCourseRestoresLegacyProgressAndResumes() throws {
         let catalog = try LearningCatalog.load()
         XCTAssertEqual(catalog.topics.map { $0.articles.count }, [10, 7, 4, 5, 5, 9, 6, 8, 16])
@@ -124,23 +180,28 @@ final class GalleryTests: XCTestCase {
         XCTAssertThrowsError(try TretyakovCollection.decode(Data(#"{"status":false,"data":null}"#.utf8), page: 1))
     }
 
-    func testTretyakovLoadsFullMuseumReadingForCatalogArtwork() async throws {
+    func testTretyakovLoadsMuseumDateAndReadingForCatalogArtwork() async throws {
         let catalog = try TretyakovCollection.decode(Self.tretyakovResponse, page: 1)
         let work = try XCTUnwrap(catalog.artworks.first)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [TretyakovDetailProtocol.self]
         let collection = TretyakovCollection(session: URLSession(configuration: configuration))
 
-        let loaded = try await collection.reading(for: work)
-        let reading = try XCTUnwrap(loaded)
+        let loaded = try await collection.details(for: work)
+        XCTAssertEqual(loaded.creationDate, "1916")
+        let reading = try XCTUnwrap(loaded.reading)
         XCTAssertEqual(reading.id, work.id)
         XCTAssertEqual(reading.kind, .museum)
         XCTAssertEqual(reading.source, work.sourceURL)
         XCTAssertEqual(reading.text, "Первый абзац & детали.\n\nВторой абзац.\n\nПоследний абзац.")
 
-        XCTAssertThrowsError(try TretyakovCollection.decodeDescription(TretyakovDetailProtocol.response, id: 8395))
-        let empty = Data(#"{"status":true,"data":{"id":8470,"description":"<p>&nbsp;</p>"}}"#.utf8)
-        XCTAssertNil(try TretyakovCollection.decodeDescription(empty, id: 8470))
+        XCTAssertThrowsError(try TretyakovCollection.decodeDetails(TretyakovDetailProtocol.response, for: work, id: 8395))
+        let dateOnly = Data(#"{"status":true,"data":{"id":8470,"creat":" 1910–1916 ","description":"<p>&nbsp;</p>"}}"#.utf8)
+        let details = try TretyakovCollection.decodeDetails(dateOnly, for: work, id: 8470)
+        XCTAssertEqual(details.creationDate, "1910–1916")
+        XCTAssertNil(details.reading)
+        let undated = Data(#"{"status":true,"data":{"id":8470,"creat":""}}"#.utf8)
+        XCTAssertNil(try TretyakovCollection.decodeDetails(undated, for: work, id: 8470).creationDate)
     }
 
     func testTretyakovCatalogRestartsLegacyCursorAndPreservesFavoriteFolders() async throws {
@@ -172,11 +233,14 @@ final class GalleryTests: XCTestCase {
         XCTAssertEqual(migrated.favorites.map(\.id), [work.id])
         XCTAssertEqual(migrated.favoriteFolders.first?.artworkIDs, Set([work.id]))
 
+        try store.saveCreationDate("1916", for: work.id)
         _ = try await store.load(page: 1, knownIDs: [])
         let restored = try GalleryStore(container: container, provider: provider, source: .tretyakov).restore()
         XCTAssertEqual(restored.nextPage, 2)
         XCTAssertEqual(restored.artworks.map(\.id), official.artworks.map(\.id))
         XCTAssertEqual(restored.favorites.map(\.id), [work.id])
+        XCTAssertEqual(restored.artworks.first?.displayDate, "1916")
+        XCTAssertEqual(restored.favorites.first?.displayDate, "1916")
     }
 
     func testTretyakovResumesAtTheSameOffsetAfterChangingPageSize() throws {
@@ -388,7 +452,7 @@ private struct StubProvider: MuseumAPIProvider {
 }
 
 private final class TretyakovDetailProtocol: URLProtocol {
-    static let response = Data(#"{"status":true,"data":{"id":8470,"description":"<p>Первый <em>абзац</em> &amp; детали.</p><script>ignored</script>Второй абзац.\r\nПоследний абзац."}}"#.utf8)
+    static let response = Data(#"{"status":true,"data":{"id":8470,"creat":"1916","description":"<p>Первый <em>абзац</em> &amp; детали.</p><script>ignored</script>Второй абзац.\r\nПоследний абзац."}}"#.utf8)
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

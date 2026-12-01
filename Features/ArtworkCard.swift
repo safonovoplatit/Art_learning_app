@@ -8,6 +8,7 @@ struct ArtworkCard: View {
     let model: GalleryModel
     var switchCollection: (() -> Void)?
     var showsImageProgress = true
+    var displayFold: DisplayFold? = nil
     let showImage: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -17,6 +18,7 @@ struct ArtworkCard: View {
     @State private var readingFailed = false
     @State private var readingRetry = 0
     @State private var favoriteFeedback = 0
+    @State private var showsGuide = false
 
     private struct ReadingRequest: Hashable {
         let id: Artwork.ID
@@ -29,8 +31,17 @@ struct ArtworkCard: View {
 
     var body: some View {
         GeometryReader { geometry in
-            if geometry.size.width > geometry.size.height {
-                landscapeCard(columnWidth: geometry.size.width / 2)
+            if let fold = displayFold ?? DisplayFold(in: geometry) {
+                FoldPanes(fold: fold, size: geometry.size, gutterBackground: Color(uiColor: .systemBackground)) {
+                    artworkPane(fold: fold)
+                } second: {
+                    detailsPane
+                }
+            } else if geometry.size.width > geometry.size.height {
+                HStack(spacing: 0) {
+                    artworkPane().frame(width: geometry.size.width / 2)
+                    detailsPane.frame(width: geometry.size.width / 2)
+                }
             } else {
                 portraitCard
             }
@@ -45,34 +56,39 @@ struct ArtworkCard: View {
             readingLoading = true
             defer { readingLoading = false }
             do {
-                let result = try await model.reading(for: artwork)
-                if !Task.isCancelled { reading = result }
+                let result = try await model.details(for: artwork)
+                if !Task.isCancelled { reading = result.reading }
             } catch {
                 if !Task.isCancelled { readingFailed = true }
             }
         }
         .sensoryFeedback(.success, trigger: favoriteFeedback)
+        .sheet(isPresented: $showsGuide) {
+            TretyakovGuide(artwork: artwork, images: model.images,
+                           reading: reading.flatMap { $0.id == artwork.id ? $0 : nil })
+        }
     }
 
-    private func landscapeCard(columnWidth: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            artworkImage
-                .padding(20)
-                .frame(width: columnWidth)
-                .frame(maxHeight: .infinity)
-                .background(Color(uiColor: .secondarySystemBackground))
+    private func artworkPane(fold: DisplayFold? = nil) -> some View {
+        // Center the image against the midpoint of the white gutter while keeping it clear of the fold.
+        let halfGutter = fold.map { ($0.end - $0.start) / 2 } ?? 0
+        return artworkImage
+            .padding(20)
+            .padding(fold?.axis == .vertical ? .top : .leading, halfGutter)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(uiColor: fold == nil ? .secondarySystemBackground : .systemBackground))
+    }
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    cardActions
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    artworkDetails
-                }
-                .padding(.horizontal, horizontalPadding)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
+    private var detailsPane: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                cardActions
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                artworkDetails
             }
-            .frame(width: columnWidth)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
         }
     }
 
@@ -129,6 +145,11 @@ struct ArtworkCard: View {
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
+
+            Button("Спросить Третьякова", systemImage: "bubble.left") { showsGuide = true }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("open-tretyakov-guide")
 
             let article = reading.flatMap { $0.id == artwork.id ? $0 : nil }
             let note = TretyakovCollection.galleryNote(for: artwork)

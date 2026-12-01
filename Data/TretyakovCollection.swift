@@ -140,6 +140,11 @@ struct TretyakovCollection: MuseumAPIProvider {
         var english = false
     }
 
+    struct Details: Sendable {
+        let creationDate: String?
+        let reading: Reading?
+    }
+
     private struct Site: Decodable { let title: String }
     private struct Entity: Decodable {
         let sitelinks: [String: Site]?
@@ -155,16 +160,25 @@ struct TretyakovCollection: MuseumAPIProvider {
     }
     private struct Entities: Decodable { let entities: [String: Entity] }
 
-    func reading(for work: Artwork) async throws -> Reading? {
-        guard work.source == .tretyakov, work.id.hasPrefix("tretyakov:") else { return nil }
-        let id = String(work.id.dropFirst("tretyakov:".count))
-        if let catalogID = Int(id), catalogID > 0 {
+    static func catalogID(for work: Artwork) -> Int? {
+        guard work.source == .tretyakov, work.id.hasPrefix("tretyakov:"),
+              let id = Int(work.id.dropFirst("tretyakov:".count)), id > 0 else { return nil }
+        return id
+    }
+
+    func details(for work: Artwork) async throws -> Details {
+        if let catalogID = Self.catalogID(for: work) {
             let data = try await request("https://my.tretyakov.ru/api/v1/gallery/getById/", [
                 "id": String(catalogID), "lang": "ru"
             ])
-            guard let text = try Self.decodeDescription(data, id: catalogID) else { return nil }
-            return Reading(id: work.id, text: text, source: work.sourceURL, kind: .museum)
+            return try Self.decodeDetails(data, for: work, id: catalogID)
         }
+        return Details(creationDate: nil, reading: try await legacyReading(for: work))
+    }
+
+    private func legacyReading(for work: Artwork) async throws -> Reading? {
+        guard work.source == .tretyakov, work.id.hasPrefix("tretyakov:") else { return nil }
+        let id = String(work.id.dropFirst("tretyakov:".count))
         guard id.hasPrefix("Q"), id != "Q11824935" else { return nil }
         let titleKey = work.originalTitle.trimmingCharacters(in: .punctuationCharacters.union(.whitespacesAndNewlines)).lowercased()
         if work.creationDate == "1869",
@@ -203,11 +217,12 @@ struct TretyakovCollection: MuseumAPIProvider {
         return nil
     }
 
-    static func decodeDescription(_ data: Data, id: Int) throws -> String? {
+    static func decodeDetails(_ data: Data, for work: Artwork, id: Int) throws -> Details {
         struct Response: Decodable {
             struct Detail: Decodable {
                 let id: Int
                 let description: String?
+                let creat: String?
             }
             let status: Bool
             let data: Detail?
@@ -217,7 +232,10 @@ struct TretyakovCollection: MuseumAPIProvider {
         guard response.status, let detail = response.data, detail.id == id else {
             throw MuseumAPIError.invalidResponse
         }
-        return MuseumText.paragraphs(detail.description)
+        let reading = MuseumText.paragraphs(detail.description).map {
+            Reading(id: work.id, text: $0, source: work.sourceURL, kind: .museum)
+        }
+        return Details(creationDate: MuseumText.plain(detail.creat), reading: reading)
     }
 
     private func wikipediaReading(workID: String, entityID: String, title: String, language: String, aboutArtist: Bool = false) async throws -> Reading? {
