@@ -28,7 +28,6 @@ struct MyApp: App {
                                 .id(selectedMuseum)
                         }
                     }
-                    .environment(learningStore)
                     .task(id: selectedMuseum) {
                         model.restore()
                         await model.load()

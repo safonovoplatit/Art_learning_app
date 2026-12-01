@@ -32,7 +32,6 @@
 		FABA57E28B624869A677E328 /* Resources/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D5914C5219B54EBBBFDD3F08 /* Resources/Localizable.xcstrings */; };
 		C3F44D1A881D4F8C91E7A101 /* Data/LearningStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A102 /* Data/LearningStore.swift */; };
 		C3F44D1A881D4F8C91E7A103 /* Features/LearningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A104 /* Features/LearningView.swift */; };
-		8742C46C578D45B08A7BAE79 /* Features/TretyakovGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8742C46C578D45B08A7BAE7A /* Features/TretyakovGuide.swift */; };
 		C3F44D1A881D4F8C91E7A105 /* Features/ArtworkPracticeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A106 /* Features/ArtworkPracticeView.swift */; };
 		C3F44D1A881D4F8C91E7A107 /* Features/ArtworkFlashcardsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A108 /* Features/ArtworkFlashcardsView.swift */; };
 		C3F44D1A881D4F8C91E7A109 /* Data/LearningCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F44D1A881D4F8C91E7A10A /* Data/LearningCatalog.swift */; };
@@ -87,7 +86,6 @@
 		D5914C5219B54EBBBFDD3F08 /* Resources/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Resources/Localizable.xcstrings; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A102 /* Data/LearningStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/LearningStore.swift; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A104 /* Features/LearningView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/LearningView.swift; sourceTree = "<group>"; };
-		8742C46C578D45B08A7BAE7A /* Features/TretyakovGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/TretyakovGuide.swift; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A106 /* Features/ArtworkPracticeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/ArtworkPracticeView.swift; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A108 /* Features/ArtworkFlashcardsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features/ArtworkFlashcardsView.swift; sourceTree = "<group>"; };
 		C3F44D1A881D4F8C91E7A10A /* Data/LearningCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Data/LearningCatalog.swift; sourceTree = "<group>"; };
@@ -145,7 +143,6 @@
 				D3BBD9C4308D4FF78A73C5C2 /* Features/ArtworkViewer.swift */,
 				8C877C6C1DCD459A99F248E1 /* Features/FavoritesView.swift */,
 				C3F44D1A881D4F8C91E7A104 /* Features/LearningView.swift */,
-				8742C46C578D45B08A7BAE7A /* Features/TretyakovGuide.swift */,
 				C3F44D1A881D4F8C91E7A10E /* Features/SmarthistoryPage.swift */,
 				C3F44D1A881D4F8C91E7A106 /* Features/ArtworkPracticeView.swift */,
 				C3F44D1A881D4F8C91E7A108 /* Features/ArtworkFlashcardsView.swift */,
@@ -308,7 +305,6 @@
 				C3F44D1A881D4F8C91E7A101 /* Data/LearningStore.swift in Sources */,
 				C3F44D1A881D4F8C91E7A109 /* Data/LearningCatalog.swift in Sources */,
 				C3F44D1A881D4F8C91E7A103 /* Features/LearningView.swift in Sources */,
-				8742C46C578D45B08A7BAE79 /* Features/TretyakovGuide.swift in Sources */,
 				C3F44D1A881D4F8C91E7A10D /* Features/SmarthistoryPage.swift in Sources */,
 				C3F44D1A881D4F8C91E7A105 /* Features/ArtworkPracticeView.swift in Sources */,
 				C3F44D1A881D4F8C91E7A107 /* Features/ArtworkFlashcardsView.swift in Sources */,

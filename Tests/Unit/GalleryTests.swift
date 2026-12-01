@@ -52,17 +52,6 @@ final class GalleryTests: XCTestCase {
         XCTAssertEqual(reopened.streak(at: tuesday, calendar: calendar), .init(dayCount: 1, completedToday: true))
     }
 
-    func testTretyakovGuideUsesCurrentArtworkAndResolvesBundledLesson() async throws {
-        let works = try await GalleryFixture(includesMatchingArtworks: true).page(1).artworks
-        let work = try XCTUnwrap(works.first)
-        let content = TretyakovGuideContent(artwork: work, reading: nil)
-        XCTAssertNil(content.annotation)
-        XCTAssertEqual(content.museumURL, work.sourceURL)
-        let catalog = try LearningCatalog.load()
-        let lesson = try XCTUnwrap(catalog.articles.first { $0.id == TretyakovGuideContent.lessonID })
-        XCTAssertNotNil(SmarthistoryDocument.article(at: lesson.original))
-    }
-
     func testBundledLearningCourseRestoresLegacyProgressAndResumes() throws {
         let catalog = try LearningCatalog.load()
         XCTAssertEqual(catalog.topics.map { $0.articles.count }, [10, 7, 4, 5, 5, 9, 6, 8, 16])

@@ -18,7 +18,6 @@ struct ArtworkCard: View {
     @State private var readingFailed = false
     @State private var readingRetry = 0
     @State private var favoriteFeedback = 0
-    @State private var showsGuide = false
 
     private struct ReadingRequest: Hashable {
         let id: Artwork.ID
@@ -63,10 +62,6 @@ struct ArtworkCard: View {
             }
         }
         .sensoryFeedback(.success, trigger: favoriteFeedback)
-        .sheet(isPresented: $showsGuide) {
-            TretyakovGuide(artwork: artwork, images: model.images,
-                           reading: reading.flatMap { $0.id == artwork.id ? $0 : nil })
-        }
     }
 
     private func artworkPane(fold: DisplayFold? = nil) -> some View {
@@ -145,11 +140,6 @@ struct ArtworkCard: View {
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
-
-            Button("Спросить Третьякова", systemImage: "bubble.left") { showsGuide = true }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .accessibilityIdentifier("open-tretyakov-guide")
 
             let article = reading.flatMap { $0.id == artwork.id ? $0 : nil }
             let note = TretyakovCollection.galleryNote(for: artwork)

@@ -383,7 +383,7 @@ struct LearningReadingTitle: View {
     }
 }
 
-struct LearningReader: View {
+private struct LearningReader: View {
     let article: LearningArticle
     let topic: String
     let next: LearningArticle?

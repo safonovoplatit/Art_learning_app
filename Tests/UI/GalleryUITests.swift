@@ -3,53 +3,6 @@ import XCTest
 
 final class GalleryUITests: XCTestCase {
     @MainActor
-    func testTretyakovGuideOpensLessonAndCreditsLearningDay() {
-        XCUIDevice.shared.orientation = .portrait
-        let app = launch()
-        let openGuide = app.buttons["open-tretyakov-guide"].firstMatch
-        XCTAssertTrue(app.staticTexts["artwork-title"].firstMatch.waitForExistence(timeout: 8))
-        for _ in 0..<4 where !openGuide.isHittable { app.swipeUp() }
-        XCTAssertTrue(openGuide.isHittable)
-        openGuide.tap()
-
-        let facts = app.buttons["Что известно о картине?"]
-        XCTAssertTrue(facts.waitForExistence(timeout: 5))
-        facts.tap()
-        let answer = app.staticTexts["tretyakov-guide-answer"]
-        XCTAssertTrue(answer.waitForExistence(timeout: 5))
-        XCTAssertEqual(answer.label, "Что известно о картине?")
-
-        let exercise = app.buttons["Дай задание на минуту"]
-        for _ in 0..<3 where !exercise.isHittable { app.swipeDown() }
-        exercise.tap()
-        XCTAssertEqual(answer.label, "Дай задание на минуту")
-
-        let observe = app.buttons["На что посмотреть?"]
-        for _ in 0..<3 where !observe.isHittable { app.swipeDown() }
-        observe.tap()
-        let lesson = app.buttons["tretyakov-guide-lesson"]
-        for _ in 0..<3 where !lesson.isHittable { app.swipeUp() }
-        XCTAssertTrue(lesson.isHittable)
-        lesson.tap()
-        let title = app.staticTexts["learning-reader-title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
-        XCTAssertEqual(title.label, "Свет и тень")
-
-        let completion = app.buttons["learning-completion"]
-        for _ in 0..<14 where !completion.isHittable { app.swipeUp() }
-        XCTAssertTrue(completion.isHittable)
-        completion.tap()
-        XCTAssertEqual(completion.label, "Пройдено")
-
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Закрыть"].tap()
-        app.buttons["Обучение"].tap()
-        let streak = app.staticTexts["learning-streak-count"]
-        XCTAssertTrue(streak.waitForExistence(timeout: 5))
-        XCTAssertEqual(streak.label, "1 день")
-    }
-
-    @MainActor
     func testExerciseArtworkNotesAppearInRussian() {
         XCUIDevice.shared.orientation = .portrait
         let app = launch()
